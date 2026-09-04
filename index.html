@@ -4329,7 +4329,7 @@ ocrClear();
 
 // ========== AI OCR proofreading ==========
 const OCR_AI_ENDPOINT='https://thaillm.setthapong-pasavet.workers.dev/';
-const OCR_AI_BATCH_SIZE=1000; // ค่าคงที่: ข้อความ OCR ต่อคำขอไม่เกิน 1,000 ตัวอักษร
+const OCR_AI_BATCH_SIZE=500; // ค่าคงที่: ข้อความ OCR ต่อคำขอไม่เกิน 500 ตัวอักษร
 const ocrAiState={running:false,cancelled:false,controller:null,corrected:''};
 const ocrAiMode=document.getElementById('ocr-aiMode'),ocrAiLanguage=document.getElementById('ocr-aiLanguage'),ocrAiConsent=document.getElementById('ocr-aiConsent');
 const ocrAiProofreadBtn=document.getElementById('ocr-aiProofreadBtn'),ocrAiCancelBtn=document.getElementById('ocr-aiCancelBtn'),ocrAiProgress=document.getElementById('ocr-aiProgress'),ocrAiProgressBar=document.getElementById('ocr-aiProgressBar'),ocrAiProgressLabel=document.getElementById('ocr-aiProgressLabel');
@@ -4384,7 +4384,7 @@ if(cut>=minBreak)end=cut;
 }
 out.push(source.slice(start,end)); start=end;
 }
-if(out.join('')!==source || out.some(x=>x.length>limit))throw new Error('แบ่ง Batch ไม่ครบถ้วนหรือเกิน 1,000 ตัวอักษร');
+if(out.join('')!==source || out.some(x=>x.length>limit))throw new Error('แบ่ง Batch ไม่ครบถ้วนหรือเกิน 500 ตัวอักษร');
 return out;
 }
 function ocrAiExtractMarkers(value,index){
