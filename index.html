@@ -1345,6 +1345,13 @@ input, select, textarea { font-size: 16px; }
 </select>
 </div>
 <div class="ocr-option">
+<label for="ocr-dewarp">ภาพถ่ายจากมือถือ (OpenThai)</label>
+<select id="ocr-dewarp">
+<option value="0" selected>ไม่แก้ภาพโค้ง — สแกน / PDF</option>
+<option value="1">แก้ภาพโค้งอัตโนมัติ (ดาวน์โหลดเพิ่ม ~36 MB)</option>
+</select>
+</div>
+<div class="ocr-option">
 <label for="ocr-language">ภาษา</label>
 <select id="ocr-language">
 <option value="tha+eng" selected>ไทย + English</option>
@@ -1416,7 +1423,7 @@ input, select, textarea { font-size: 16px; }
 <option value="1">รักษาช่องว่างเดิม</option>
 </select>
 </div>
-<div id="ocr-engineHint" class="ocr-mode-hint"><strong>OpenThai 2.2 OCR:</strong> โมเดล OCR ภาษาไทย + อังกฤษ ขนาดประมาณ 8 MB จาก iApp / OpenThai (Apache-2.0) ทำงานบน CPU ในเบราว์เซอร์ ครั้งแรกจะดาวน์โหลดโมเดลและเก็บไว้ในเครื่อง ระบบจะหาบรรทัด แก้หน้าเอียง และปรับภาพเองโดยอัตโนมัติ จึงไม่ใช้ตัวเลือก ภาษา / รูปแบบหน้าเอกสาร / ปรับภาพ / แก้ช่องว่าง / โมเดล ของ Tesseract • เหมาะกับเอกสารพิมพ์ ไม่รองรับลายมือ</div>
+<div id="ocr-engineHint" class="ocr-mode-hint"><strong>OpenThai 2.2 OCR:</strong> โมเดล OCR ภาษาไทย + อังกฤษ ขนาดประมาณ 8 MB จาก iApp / OpenThai (Apache-2.0) ทำงานบน CPU ในเบราว์เซอร์ ครั้งแรกจะดาวน์โหลดโมเดลและเก็บไว้ในเครื่อง ระบบจะหาบรรทัด หมุนหน้าที่ตะแคง/กลับหัว แก้หน้าเอียง อ่านเอกสารหลายคอลัมน์ทีละคอลัมน์ ต่อวรรณยุกต์ที่ลอยห่างบรรทัด และปรับภาพเองโดยอัตโนมัติ จึงไม่ใช้ตัวเลือก ภาษา / รูปแบบหน้าเอกสาร / ปรับภาพ / แก้ช่องว่าง / โมเดล ของ Tesseract • เหมาะกับเอกสารพิมพ์ ไม่รองรับลายมือ</div>
 <div class="ocr-mode-hint"><strong>OCR ตาราง:</strong> ระบบจะใช้ TSV Bounding Box เพื่อจัดคำเป็นแถว/คอลัมน์ ซ่อมคำภาษาไทยที่ถูกแบ่งข้าม Cell และตรวจเส้นตารางจากภาพเมื่อมีเส้นชัดเจน หากไม่พบเส้นจะใช้ตำแหน่งข้อความแทนโดยอัตโนมัติ</div>
 </div>
 </div>
@@ -1475,7 +1482,7 @@ input, select, textarea { font-size: 16px; }
 <div id="ocr-aiReview" class="ocr-ai-review"><div class="ocr-ai-review-grid"><div class="ocr-ai-column"><div class="ocr-ai-column-head">ข้อความ OCR ต้นฉบับ</div><textarea id="ocr-aiOriginal" class="ocr-ai-text" readonly></textarea></div><div class="ocr-ai-column"><div class="ocr-ai-column-head">ข้อความที่ AI แนะนำ</div><textarea id="ocr-aiCorrected" class="ocr-ai-text" spellcheck="false"></textarea></div></div><div class="ocr-ai-review-actions"><span id="ocr-aiDiffSummary" class="ocr-ai-note"></span><button id="ocr-aiDiscardBtn" class="btn btn-secondary" type="button">ทิ้งผลลัพธ์</button><button id="ocr-aiApplyBtn" class="btn btn-primary" type="button">ใช้ข้อความที่แก้ไขแล้ว</button><button id="ocr-aiApplyTablesBtn" class="btn btn-primary" type="button">ใช้ข้อความและแทนที่ตาราง</button></div></div>
 </section>
 
-<div class="ocr-note"><strong>OpenThai 2.2 OCR:</strong> แนะนำสำหรับเอกสารพิมพ์ภาษาไทย ใช้ความละเอียด 3× หรือ 4× ได้ทันที ครั้งแรกจะดาวน์โหลดโมเดลประมาณ 8 MB (ตรวจ SHA-256 ก่อนใช้) และใช้จากแคชในครั้งต่อไป • ยังไม่หมุนหน้ากลับหัว/แนวตั้งอัตโนมัติ และอ่านเอกสารหลายคอลัมน์ทีละแถว<br><strong>Tesseract — สำหรับเอกสารภาษาไทย:</strong> แนะนำความละเอียด 4× + "เอกสารสแกน" + "Smart — ใช้ตำแหน่งคำ" ระบบจะใช้ TSV bounding box ของ Tesseract เพื่อแยกช่องว่างจริงออกจากช่องว่างที่เกิดจากการแยกพยัญชนะ/สระ/วรรณยุกต์ และปรับข้อความไทยให้อ่านต่อเนื่องขึ้นอัตโนมัติ<br><strong>สำหรับตาราง:</strong> ใช้ "อัตโนมัติ" ก่อน หากตารางไม่มีเส้นให้เลือก "ตารางไม่มีเส้น" เพื่อบังคับจัดคอลัมน์จากตำแหน่งข้อความ<br>หมายเหตุ: ครั้งแรกต้องดาวน์โหลดโมเดลภาษา หากเลือก Best Accuracy จะใช้ข้อมูลภาษาขนาดใหญ่กว่าและใช้เวลาโหลดนานขึ้น</div>
+<div class="ocr-note"><strong>OpenThai 2.2 OCR:</strong> แนะนำสำหรับเอกสารพิมพ์ภาษาไทย ใช้ความละเอียด 3× หรือ 4× ได้ทันที ครั้งแรกจะดาวน์โหลดโมเดลประมาณ 8 MB (ตรวจ SHA-256 ก่อนใช้) และใช้จากแคชในครั้งต่อไป • หน้าตะแคงหรือกลับหัวจะถูกหมุนให้ตั้งตรงอัตโนมัติ • ภาพถ่ายเอกสารจากมือถือที่โค้งงอ ให้เปิด “แก้ภาพโค้งอัตโนมัติ” (ดาวน์โหลดโมเดลเพิ่มครั้งแรก ~36 MB ภาพสแกน/PDF ที่เรียบอยู่แล้วจะไม่ถูกแก้)<br><strong>Tesseract — สำหรับเอกสารภาษาไทย:</strong> แนะนำความละเอียด 4× + "เอกสารสแกน" + "Smart — ใช้ตำแหน่งคำ" ระบบจะใช้ TSV bounding box ของ Tesseract เพื่อแยกช่องว่างจริงออกจากช่องว่างที่เกิดจากการแยกพยัญชนะ/สระ/วรรณยุกต์ และปรับข้อความไทยให้อ่านต่อเนื่องขึ้นอัตโนมัติ<br><strong>สำหรับตาราง:</strong> ใช้ "อัตโนมัติ" ก่อน หากตารางไม่มีเส้นให้เลือก "ตารางไม่มีเส้น" เพื่อบังคับจัดคอลัมน์จากตำแหน่งข้อความ<br>หมายเหตุ: ครั้งแรกต้องดาวน์โหลดโมเดลภาษา หากเลือก Best Accuracy จะใช้ข้อมูลภาษาขนาดใหญ่กว่าและใช้เวลาโหลดนานขึ้น</div>
 </div>
 
 <!-- แท็บ Scan to PDF -->
@@ -1768,17 +1775,25 @@ input, select, textarea { font-size: 16px; }
  * DB line detector (det.onnx) -> line crops -> CTC line recognizer (rec.onnx, H=48)
  * -> second recognizer for loopless Thai fonts (rec2.onnx) -> ๕/๙ judge (judge9.onnx)
  * -> Thai canonical form. Settings follow the model's config.json + det.yml (v2.2.1).
- * Not ported: automatic 90/180° page rotation, column-by-column reading order,
- * floating-mark re-attachment and phone-photo dewarping. */
+ * Also ported: 90/180° page orientation, column-by-column reading order (XY-cut with the
+ * prose/list tests), floating-mark re-attachment and optional phone-photo dewarping
+ * (dewarp_mask.onnx page mask + PaddlePaddle UVDoc, downloaded only when turned on). */
 const OpenThaiOCR = (() => {
   const VERSION = '2.2.1';
   const ORT_VERSION = '1.31.1';
   const ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
-  const SOURCES = [
-    'https://huggingface.co/iapp/OpenThai2.2-OCR-Text-20261127/resolve/main/',
-    // Mirror of the same release, pinned to a commit. Every file is checked against the official SHA-256 below.
-    'https://cdn.jsdelivr.net/gh/pawanpanpan/thai-ocr-kit@d89110e253a286cfc77e2b83b64989015326a992/model/'
-  ];
+  const HF = 'https://huggingface.co/iapp/OpenThai2.2-OCR-Text-20261127/resolve/main/';
+  // Mirror of the same release, pinned to a commit. Every file is checked against the SHA-256 below.
+  const MIRROR = 'https://cdn.jsdelivr.net/gh/pawanpanpan/thai-ocr-kit@d89110e253a286cfc77e2b83b64989015326a992/model/';
+  const SOURCES = [HF, MIRROR];
+  const DEWARP_FILES = {
+    // official SHA256SUMS of the model release
+    'dewarp_mask.onnx': { hash: '1f7f854e06af984da6354d8e665a21a080a3ab12ce5e61b0bfb696d2e59d20a9',
+                          urls: [HF + 'dewarp/dewarp_mask.onnx', MIRROR + 'dewarp/dewarp_mask.onnx'] },
+    // PaddlePaddle/UVDoc_onnx inference.onnx (Apache-2.0); hash of the copy shipped beside the model release
+    'uvdoc.onnx': { hash: '54cab30dc2cf347b4f3d6971c833b1c3d84f5ef17280f1f6d15796bff20e63d6',
+                    urls: ['https://huggingface.co/PaddlePaddle/UVDoc_onnx/resolve/main/inference.onnx', MIRROR + 'dewarp/inference.onnx'] }
+  };
   const FILES = {
     'det.onnx': '193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8',
     'rec.onnx': '82ec89533346faadcb30df96703dad2dd7521de65709e60d83fd9745b8968124',
@@ -1791,11 +1806,15 @@ const OpenThaiOCR = (() => {
     det: { limit: 1280, thresh: 0.2, boxThresh: 0.4, unclip: 1.4, minSize: 3, maxCandidates: 3000, splitGap: 1.2 },
     rec: { height: 48, maxW: 3200, batch: 16, dropBelow: 0.8, minChars: 2, minCharsDigits: 1, minCharsDigitsHeight: 0.62,
            minCharsLatin: true, junkBelow: 0.9, junkInvalid: 0.05 },
-    deskewAbove: 2.5, judge9: 0.95, decimalComma: true
+    deskewAbove: 2.5, judge9: 0.95, decimalComma: true,
+    ori: { sample: 8, flipBelow: 0.8, flipMargin: 0.15 },
+    marks: { maxGap: 0.35, maxExt: 0.9, maxHeight: 0.9, margin: 0.0, pageShare: 0.25, pageMin: 3, keepBase: true },
+    cols: { listRep: 0.6, listFacing: 0.0, listMaxW: 10.0, listEnum: 0.0 },
+    dewarp: { skipCoverage: 0.9, maskThresh: 0.8, maxPixels: 8000000 }
   };
   const DET_MEAN = [0.485, 0.456, 0.406], DET_STD = [0.229, 0.224, 0.225];
 
-  let ortPromise = null, loadPromise = null, models = null, chars = null;
+  let ortPromise = null, loadPromise = null, models = null, chars = null, dewarpPromise = null, dewarpModels = null;
 
   function loadScript(src) {
     return new Promise((resolve, reject) => {
@@ -1818,7 +1837,9 @@ const OpenThaiOCR = (() => {
   async function sha256(buf) { return hex(await crypto.subtle.digest('SHA-256', buf)); }
 
   async function fetchFile(name, onProgress) {
-    const want = FILES[name];
+    return fetchVerified(name, FILES[name], SOURCES.map(b => b + name), onProgress);
+  }
+  async function fetchVerified(name, want, urls, onProgress) {
     const canHash = !!(self.crypto && crypto.subtle);
     let cache = null;
     try { cache = self.caches ? await caches.open(CACHE_NAME) : null; } catch (e) { cache = null; }
@@ -1831,11 +1852,12 @@ const OpenThaiOCR = (() => {
       }
     }
     let lastErr = null;
-    for (const base of SOURCES) {
-      // Without WebCrypto the file cannot be checked: then only the official repository is used.
-      if (!canHash && base !== SOURCES[0]) continue;
+    for (let ui = 0; ui < urls.length; ui++) {
+      const url = urls[ui];
+      // Without WebCrypto the file cannot be checked: then only the first (official) source is used.
+      if (!canHash && ui > 0) continue;
       try {
-        const res = await fetch(base + name, { mode: 'cors', credentials: 'omit' });
+        const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const total = Number(res.headers.get('content-length')) || 0;
         let buf;
@@ -1856,7 +1878,7 @@ const OpenThaiOCR = (() => {
         if (canHash && await sha256(buf) !== want) throw new Error('SHA-256 ไม่ตรงกับไฟล์ต้นฉบับ');
         if (cache) { try { await cache.put(name, new Response(buf.slice(0))); } catch (e) { /* quota */ } }
         return buf;
-      } catch (e) { lastErr = e; console.warn(`OpenThai OCR: ${base}${name}:`, e); }
+      } catch (e) { lastErr = e; console.warn(`OpenThai OCR: ${url}:`, e); }
     }
     throw new Error(`ดาวน์โหลดโมเดล ${name} ไม่สำเร็จ (${lastErr ? lastErr.message : 'unknown'})`);
   }
@@ -1884,8 +1906,24 @@ const OpenThaiOCR = (() => {
     return loadPromise;
   }
 
+  async function loadDewarp(onStatus) {
+    if (dewarpModels) return;
+    if (!dewarpPromise) dewarpPromise = (async () => {
+      const o = await getOrt();
+      const names = Object.keys(DEWARP_FILES), m = {};
+      for (let i = 0; i < names.length; i++) {
+        const n = names[i], f = DEWARP_FILES[n];
+        const buf = await fetchVerified(n, f.hash, f.urls, (got, total) => {
+          if (onStatus) onStatus(`ดาวน์โหลดโมเดลแก้ภาพโค้ง ${i + 1}/${names.length} ${total ? Math.round(got / total * 100) + '%' : Math.round(got / 1048576) + ' MB'}`, (i + (total ? got / total : 0)) / names.length);
+        });
+        m[n.replace('.onnx', '')] = await o.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'], graphOptimizationLevel: 'all', enableCpuMemArena: false, enableMemPattern: false });
+      }
+      dewarpModels = m;
+    })().catch(e => { dewarpPromise = null; throw e; });
+    return dewarpPromise;
+  }
   async function run(name, data, dims) {
-    const s = models[name];
+    const s = models[name] || (dewarpModels && dewarpModels[name]);
     const feeds = {}; feeds[s.inputNames[0]] = new ort.Tensor('float32', data, dims);
     const out = await s.run(feeds);
     const t = out[s.outputNames[0]];
@@ -1906,11 +1944,28 @@ const OpenThaiOCR = (() => {
   function makeCanvas(w, h) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
   }
+  // _deskew fill: the median colour of the page's border pixels.
+  function edgeColour(src) {
+    const px = canvasPixels(src), w = src.width, h = src.height, ch = [[], [], []];
+    const add = i => { for (let c = 0; c < 3; c++) ch[c].push(px[i * 4 + c]); };
+    for (let x = 0; x < w; x++) { add(x); add((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { add(y * w); add(y * w + w - 1); }
+    return `rgb(${ch.map(v => Math.round(medianOf(v))).join(',')})`;
+  }
+  // np.rot90(img, k): k = 1 counter-clockwise, -1 clockwise, 2 half turn.
+  function rot90Canvas(src, k) {
+    const w = src.width, h = src.height, swap = k !== 2;
+    const out = makeCanvas(swap ? h : w, swap ? w : h), ctx = out.getContext('2d', { willReadFrequently: true });
+    ctx.translate(out.width / 2, out.height / 2);
+    ctx.rotate(k === 1 ? -Math.PI / 2 : k === -1 ? Math.PI / 2 : Math.PI);
+    ctx.drawImage(src, -w / 2, -h / 2);
+    return out;
+  }
   function rotateCanvas(src, deg) {
     const a = deg * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
-    const w = src.width, h = src.height, W = Math.ceil(w * c + h * s), H = Math.ceil(w * s + h * c);
+    const w = src.width, h = src.height, W = Math.round(w * c + h * s), H = Math.round(w * s + h * c);
     const out = makeCanvas(W, H), ctx = out.getContext('2d', { willReadFrequently: true });
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = edgeColour(src); ctx.fillRect(0, 0, W, H);
     ctx.translate(W / 2, H / 2); ctx.rotate(-a); ctx.drawImage(src, -w / 2, -h / 2);
     return out;
   }
@@ -2123,6 +2178,7 @@ const OpenThaiOCR = (() => {
     let q = box;
     if (rot === 1) q = [box[1], box[2], box[3], box[0]];
     else if (rot === -1) q = [box[3], box[0], box[1], box[2]];
+    else if (rot === 2) q = [box[2], box[3], box[0], box[1]];
     const [cw, ch] = quadSize(q), H = CFG.rec.height;
     const w = Math.min(CFG.rec.maxW, Math.max(1, Math.ceil(H * cw / ch)));
     return { g: flatten(warp(page, q, w, H, cw, ch), w, H), w };
@@ -2330,34 +2386,335 @@ const OpenThaiOCR = (() => {
     });
     return out;
   }
-  // Rows top to bottom (by vertical overlap, in the deskewed frame), each left to right.
-  function readingOrder(boxes) {
-    if (!boxes.length) return [];
-    const a = -pageSkew(boxes) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-    const ext = boxes.map(b => {
-      const p = b.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca]);
-      return [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];
-    });
-    const hmed = lineHeight(boxes), tol = 0.5 * hmed;
-    const cy = ext.map(e => (e[2] + e[3]) / 2), rx = ext.map(e => (e[0] + e[1]) / 2), hs = boxes.map(b => Math.max(dist(b[0], b[3]), 1));
-    const all = boxes.map((b, i) => i);
-    let full = all.filter(i => hs[i] >= 0.6 * hmed);
-    if (!full.length) full = all;
-    const fullSet = new Set(full), small = all.filter(i => !fullSet.has(i)), rows = [];
-    for (const i of full.slice().sort((p, q) => cy[p] - cy[q])) {
-      const last = rows[rows.length - 1];
-      if (last && Math.abs(cy[i] - last.reduce((s, j) => s + cy[j], 0) / last.length) <= tol) last.push(i);
-      else rows.push([i]);
+  // ---------- reading order ----------
+  const extOf = pts => [Math.min(...pts.map(q => q[0])), Math.max(...pts.map(q => q[0])), Math.min(...pts.map(q => q[1])), Math.max(...pts.map(q => q[1]))];
+  const median = arr => medianOf(arr);
+  const mean = arr => arr.reduce((s, v) => s + v, 0) / arr.length;
+  // _gaps: empty bands between intervals, at least minGap wide.
+  function gaps(iv, minGap) {
+    if (!iv.length) return [];
+    iv = iv.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const out = [];
+    let reach = iv[0][1];
+    for (let k = 1; k < iv.length; k++) {
+      const [lo, hi] = iv[k];
+      if (lo - reach >= minGap) out.push([reach, lo]);
+      reach = Math.max(reach, hi);
     }
-    const centre = rows.map(r => r.reduce((s, j) => s + cy[j], 0) / r.length);
-    for (const i of small) {
-      let best = -1, bd = Infinity;
-      centre.forEach((c, r) => { const d = Math.abs(cy[i] - c); if (d < bd) { bd = d; best = r; } });
-      if (best >= 0 && bd <= tol + 0.5 * hs[i]) rows[best].push(i);
-      else { rows.push([i]); centre.push(cy[i]); }
-    }
-    return rows.map((r, k) => k).sort((p, q) => centre[p] - centre[q]).map(k => rows[k].sort((p, q) => rx[p] - rx[q]));
+    return out;
   }
+  const THAI_DIGITS = '๐๑๒๓๔๕๖๗๘๙';
+  function enumOf(text) {
+    const m = /^\s*\(?([0-9๐-๙]{1,4})\s*[.)]/.exec(text);
+    return m ? parseInt(m[1].replace(/[๐-๙]/g, d => String(THAI_DIGITS.indexOf(d))), 10) : null;
+  }
+  const cyOf = e => (e[2] + e[3]) / 2;
+  function numberedAcross(lcol, rcol, ext, hmed, texts) {
+    if (!texts) return false;
+    let pairs = 0;
+    for (const i of lcol) {
+      const a = enumOf(texts[i]);
+      if (a === null) continue;
+      const cy = cyOf(ext[i]);
+      if (rcol.some(j => enumOf(texts[j]) === a + 1 && Math.abs(cyOf(ext[j]) - cy) <= 0.5 * hmed)) pairs++;
+    }
+    return pairs >= 0.5 * Math.min(lcol.length, rcol.length);
+  }
+  function startRep(lines) {
+    const st = lines.filter(x => x.trim()).map(x => x.trim().replace(/[0-9๐-๙]+/g, 'D').slice(0, 3));
+    if (!st.length) return 0;
+    const counts = {};
+    for (const x of st) counts[x] = (counts[x] || 0) + 1;
+    return Object.values(counts).sort((p, q) => q - p).slice(0, 2).reduce((s, v) => s + v, 0) / st.length;
+  }
+  // _list_pair: the two sides of a gap are the columns of a list (read row by row), not prose columns.
+  function listPair(lcol, rcol, ext, hmed, texts) {
+    const r = CFG.cols;
+    if (!(r.listRep || r.listFacing || r.listEnum) || !lcol.length || !rcol.length) return false;
+    if (r.listRep && texts && mean([lcol, rcol].map(col => startRep(col.map(i => texts[i])))) >= r.listRep) return true;
+    const [small, other] = lcol.length <= rcol.length ? [lcol, rcol] : [rcol, lcol];
+    const cy = other.map(j => cyOf(ext[j]));
+    const face = mean(small.map(i => (cy.some(c => Math.abs(cyOf(ext[i]) - c) <= 0.5 * hmed) ? 1 : 0)));
+    const wide = Math.max(...[lcol, rcol].map(col => median(col.map(i => ext[i][1] - ext[i][0])))) / hmed;
+    if (r.listFacing && face >= r.listFacing && wide < r.listMaxW) return true;
+    if (r.listEnum && texts && face >= 0.6) return mean(lcol.map(i => (enumOf(texts[i]) !== null ? 1 : 0))) >= r.listEnum;
+    return false;
+  }
+  // _prose: a column of wrapped text (enough lines, long for their height, mostly full width, few digits, no repeats).
+  function prose(col, ext, hmed, texts) {
+    if (col.length < 12) return false;
+    const widths = col.map(i => ext[i][1] - ext[i][0]);
+    const span = Math.max(...col.map(i => ext[i][1])) - Math.min(...col.map(i => ext[i][0]));
+    if (median(widths) < 7 * hmed || mean(widths.map(w => (w >= 0.75 * span ? 1 : 0))) < 0.35) return false;
+    if (texts) {
+      const cs = Array.from(col.map(i => texts[i]).join('')).filter(c => !/\s/.test(c));
+      if (cs.length && cs.filter(c => /[0-9๐-๙]/.test(c)).length > 0.3 * cs.length) return false;
+      if (new Set(col.map(i => texts[i].trim())).size < 0.8 * col.length) return false;
+    }
+    return true;
+  }
+  function nextTo(side, ext, hmed, gutterOnRight) {
+    if (!side.length) return side;
+    const g = gaps(side.map(i => [ext[i][0], ext[i][1]]), 0.8 * hmed);
+    if (!g.length) return side;
+    return gutterOnRight ? side.filter(i => ext[i][0] >= g[g.length - 1][1]) : side.filter(i => ext[i][1] <= g[0][0]);
+  }
+  const columnPair = (lcol, rcol, ext, hmed, texts) => prose(lcol, ext, hmed, texts) && prose(rcol, ext, hmed, texts)
+    && !numberedAcross(lcol, rcol, ext, hmed, texts) && !listPair(lcol, rcol, ext, hmed, texts);
+  // _blocks: recursive XY-cut; a vertical cut only between two prose columns, else the widest horizontal gap.
+  function blocks(idx, ext, hmed, texts, depth) {
+    if (idx.length < 6 || depth > 12) return [idx];
+    const cuts = [];
+    for (const [g0, g1] of gaps(idx.map(i => [ext[i][0], ext[i][1]]), 0.8 * hmed)) {
+      const left = idx.filter(i => ext[i][1] <= g0), right = idx.filter(i => ext[i][0] >= g1);
+      if (columnPair(nextTo(left, ext, hmed, true), nextTo(right, ext, hmed, false), ext, hmed, texts)) cuts.push([g1 - g0, left, right]);
+    }
+    if (cuts.length) {
+      const [, left, right] = cuts.reduce((p, q) => (q[0] > p[0] ? q : p));
+      return blocks(left, ext, hmed, texts, depth + 1).concat(blocks(right, ext, hmed, texts, depth + 1));
+    }
+    const hg = gaps(idx.map(i => [ext[i][2], ext[i][3]]), 0.8 * hmed);
+    if (!hg.length) return bandedColumns(idx, ext, hmed, texts, depth) || [idx];
+    const [g0, g1] = hg.reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p));
+    return blocks(idx.filter(i => ext[i][3] <= g0), ext, hmed, texts, depth + 1)
+      .concat(blocks(idx.filter(i => ext[i][2] >= g1), ext, hmed, texts, depth + 1));
+  }
+  // _banded_columns: prose columns crossed by a few full-width lines (a title, a heading, a footer).
+  function bandedColumns(idx, ext, hmed, texts, depth) {
+    const x0 = Math.min(...idx.map(i => ext[i][0])), x1 = Math.max(...idx.map(i => ext[i][1]));
+    const wide = idx.filter(i => ext[i][1] - ext[i][0] >= 0.55 * (x1 - x0));
+    if (wide.length > 0.15 * idx.length) return null;
+    const wideSet = new Set(wide), rest = idx.filter(i => !wideSet.has(i));
+    if (rest.length < 24) return null;
+    const lo = Math.trunc(x0 + 0.15 * (x1 - x0)), n = Math.trunc(0.7 * (x1 - x0)) + 1, cover = new Int32Array(n);
+    for (const i of rest) {
+      const a = Math.max(0, Math.trunc(ext[i][0]) - lo), b = Math.min(n, Math.ceil(ext[i][1]) - lo);
+      for (let x = a; x < b; x++) cover[x]++;
+    }
+    const limit = Math.max(1, Math.trunc(0.03 * rest.length)), runs = [];
+    let s = -1;
+    for (let x = 0; x <= n; x++) {
+      const f = x < n && cover[x] <= limit;
+      if (f && s < 0) s = x;
+      else if (!f && s >= 0) { if (x - s >= 0.4 * hmed) runs.push([lo + s, lo + x]); s = -1; }
+    }
+    let best = null;
+    runs.forEach(([g0, g1], k) => {
+      const left = rest.filter(i => ext[i][1] <= g0), right = rest.filter(i => ext[i][0] >= g1);
+      const lcol = left.filter(i => k === 0 || ext[i][0] >= runs[k - 1][1]);
+      const rcol = right.filter(i => k === runs.length - 1 || ext[i][1] <= runs[k + 1][0]);
+      if (columnPair(lcol, rcol, ext, hmed, texts) && (!best || g1 - g0 > best[0])) best = [g1 - g0, g0, g1];
+    });
+    if (!best) return null;
+    const [, g0, g1] = best;
+    const mid = rest.filter(i => ext[i][0] < g0 && ext[i][1] > g1), midSet = new Set(mid);
+    const cy = i => cyOf(ext[i]), cx = i => (ext[i][0] + ext[i][1]) / 2;
+    const seps = wide.concat(mid).sort((p, q) => cy(p) - cy(q)), out = [];
+    for (let b = 0; b <= seps.length; b++) {
+      const blo = b ? cy(seps[b - 1]) : -Infinity, bhi = b < seps.length ? cy(seps[b]) : Infinity;
+      const band = rest.filter(i => !midSet.has(i) && blo < cy(i) && cy(i) <= bhi);
+      for (const side of [band.filter(i => cx(i) < (g0 + g1) / 2), band.filter(i => cx(i) >= (g0 + g1) / 2)])
+        if (side.length) out.push(...blocks(side, ext, hmed, texts, depth + 1));
+      if (b < seps.length) out.push([seps[b]]);
+    }
+    return out;
+  }
+  // reading_order: blocks (columns) one after another; inside a block, rows top to bottom by vertical overlap
+  // in the deskewed frame, each row left to right.
+  function readingOrder(boxes, angle, texts) {
+    if (!boxes.length) return [];
+    const a = -(angle == null ? pageSkew(boxes) : angle) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const ext = boxes.map(b => extOf(b.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca])));
+    const hmed = lineHeight(boxes), tol = 0.5 * hmed, idx = boxes.map((b, i) => i);
+    let blks = blocks(idx, ext, hmed, texts, 0);
+    if (a) {
+      const alt = blocks(idx, boxes.map(extOf), hmed, texts, 0);
+      if (alt.length > blks.length) blks = alt;
+    }
+    const cy = ext.map(cyOf), rx = ext.map(e => (e[0] + e[1]) / 2), hs = boxes.map(b => Math.max(dist(b[0], b[3]), 1));
+    const rows = [];
+    for (const blk of blks) {
+      let full = blk.filter(i => hs[i] >= 0.6 * hmed);
+      if (!full.length) full = blk.slice();
+      const fullSet = new Set(full), small = blk.filter(i => !fullSet.has(i)), brows = [];
+      for (const i of full.slice().sort((p, q) => cy[p] - cy[q])) {
+        const last = brows[brows.length - 1];
+        if (last && Math.abs(cy[i] - mean(last.map(j => cy[j]))) <= tol) last.push(i);
+        else brows.push([i]);
+      }
+      const centre = brows.map(r => mean(r.map(j => cy[j])));
+      for (const i of small) {
+        let bi = -1, bd = Infinity;
+        centre.forEach((c, r) => { const d = Math.abs(cy[i] - c); if (d < bd) { bd = d; bi = r; } });
+        if (bi >= 0 && bd <= tol + 0.5 * hs[i]) brows[bi].push(i);
+        else { brows.push([i]); centre.push(cy[i]); }
+      }
+      rows.push(...brows.map((r, k) => k).sort((p, q) => centre[p] - centre[q]).map(k => brows[k].sort((p, q) => rx[p] - rx[q])));
+    }
+    return rows;
+  }
+
+  // ---------- floating marks ----------
+  const digitsOf = t => (t.match(/[0-9๐-๙]/g) || []).join('');
+  const baseOf = t => t.replace(/ำ/g, 'า').replace(/[ัิ-ฺ็-๎\s]/g, '');
+  // _attach_marks: tone marks / upper vowels the detector boxed apart from their line (old letterpress) are put back:
+  // the line's box grows over them and the line is read again. Returns the absorbed mark boxes.
+  async function attachMarks(page, pg, frag, isCancelled) {
+    const mc = CFG.marks, boxes = pg.boxes, rec = pg.rec, n = boxes.length;
+    let hmed = n ? lineHeight(boxes) : 1;
+    const junk = boxes.map((b, i) => frag.has(i) || dropReason(fixScripts(canonical(rec[i].text)), rec[i].conf, dist(b[0], b[3]) / hmed) !== null);
+    if (!junk.some(Boolean) || junk.every(Boolean)) return new Set();
+    hmed = lineHeight(boxes.filter((b, i) => !junk[i]));
+    const frame = new Map();
+    boxes.forEach((b, a) => {
+      if (junk[a]) return;
+      const wa = dist(b[1], b[0]), ha = dist(b[3], b[0]);
+      if (wa >= 1 && ha >= 0.5 * hmed)
+        frame.set(a, { o: b[0], u: [(b[1][0] - b[0][0]) / wa, (b[1][1] - b[0][1]) / wa], v: [(b[3][0] - b[0][0]) / ha, (b[3][1] - b[0][1]) / ha], wa, ha });
+    });
+    if (!frame.size) return new Set();
+    const proj = (a, j) => {
+      const f = frame.get(a), ss = [], ts = [];
+      for (const p of boxes[j]) { const dx = p[0] - f.o[0], dy = p[1] - f.o[1]; ss.push(dx * f.u[0] + dy * f.u[1]); ts.push(dx * f.v[0] + dy * f.v[1]); }
+      return [Math.min(...ss), Math.max(...ss), Math.min(...ts), Math.max(...ts)];
+    };
+    const reach = new Map([...frame.keys()].map(a => [a, [0, 0]])), owner = new Map();
+    for (let j = 0; j < n; j++) {
+      if (!junk[j]) continue;
+      let best = null;
+      for (const [a, f] of frame) {
+        const [s0, s1, t0, t1] = proj(a, j);
+        if (t1 - t0 > mc.maxHeight * f.ha || Math.min(s1, f.wa) - Math.max(s0, 0) < 0.5 * (s1 - s0)) continue;
+        let gap, side, ex;
+        if (t1 <= 0.5 * f.ha) { gap = Math.max(0, -t1); side = 0; ex = -t0; }
+        else if (t0 >= 0.5 * f.ha) { gap = Math.max(0, t0 - f.ha); side = 1; ex = t1 - f.ha; }
+        else continue;
+        if (gap > mc.maxGap * f.ha || ex > mc.maxExt * f.ha) continue;
+        if (!best || gap < best.gap || (gap === best.gap && side < best.side)) best = { gap, side, a, ex };
+      }
+      if (best) { owner.set(j, best.a); const r = reach.get(best.a); r[best.side] = Math.max(r[best.side], best.ex); }
+    }
+    if (!owner.size) return new Set();
+    let floating = false;
+    for (const side of [0, 1]) {
+      const lifted = [...frame.keys()].filter(a => reach.get(a)[side] > 0);
+      if (lifted.length < Math.max(mc.pageMin, mc.pageShare * frame.size)) continue;
+      floating = true;
+      const typ = median(lifted.map(a => reach.get(a)[side] / frame.get(a).ha));
+      for (const [a, f] of frame) {
+        if (reach.get(a)[side] > 0) continue;
+        let room = typ * f.ha;
+        for (const b of frame.keys()) {
+          if (b === a) continue;
+          const [s0, s1, t0, t1] = proj(a, b);
+          if (Math.min(s1, f.wa) - Math.max(s0, 0) <= 0) continue;
+          if (side === 0 && t1 <= 0.5 * f.ha) room = Math.min(room, Math.max(0, -t1 * 0.9));
+          else if (side === 1 && t0 >= 0.5 * f.ha) room = Math.min(room, Math.max(0, (t0 - f.ha) * 0.9));
+        }
+        reach.get(a)[side] = room;
+      }
+    }
+    const grown = [], newBoxes = [], W = page.width, H = page.height;
+    for (const [a, f] of frame) {
+      const [up, down] = reach.get(a);
+      if (up <= 0 && down <= 0) continue;
+      const b = boxes[a].map(p => p.slice());
+      if (up > 0) for (const k of [0, 1]) { b[k][0] -= f.v[0] * (up + mc.margin * f.ha); b[k][1] -= f.v[1] * (up + mc.margin * f.ha); }
+      if (down > 0) for (const k of [2, 3]) { b[k][0] += f.v[0] * (down + mc.margin * f.ha); b[k][1] += f.v[1] * (down + mc.margin * f.ha); }
+      for (const p of b) { p[0] = Math.min(Math.max(p[0], 0), W - 1); p[1] = Math.min(Math.max(p[1], 0), H - 1); }
+      grown.push(a); newBoxes.push(b);
+    }
+    const done = new Set();
+    const res = newBoxes.length ? await readBoxes(page, newBoxes, isCancelled) : [];
+    grown.forEach((a, k) => {
+      const r = res[k], nw = fixScripts(canonical(r.text));
+      if (dropReason(nw, r.conf) !== null) return;
+      const old = fixScripts(canonical(rec[a].text));
+      if (mc.keepBase && (floating ? digitsOf(nw) !== digitsOf(old) : baseOf(nw) !== baseOf(old))) return;
+      boxes[a] = newBoxes[k]; rec[a] = r; done.add(a);
+    });
+    return new Set([...owner].filter(([, a]) => done.has(a)).map(([j]) => j));
+  }
+
+  // ---------- orientation ----------
+  function vertical(b, ratio) {
+    const w = dist(b[0], b[1]), h = dist(b[0], b[3]);
+    return h >= ratio * Math.max(w, 1) ? 1 : w >= ratio * Math.max(h, 1) ? -1 : 0;
+  }
+  // _sideways: np.rot90 k that turns a page whose lines run vertically upright (0 if it is not sideways).
+  async function sideways(page, boxes, isCancelled) {
+    const votes = boxes.map(b => vertical(b, 2.0));
+    const vert = boxes.filter((b, i) => votes[i] === 1);
+    if (vert.length < 3 || vert.length <= votes.filter(v => v === -1).length) return 0;
+    vert.sort((p, q) => dist(q[0], q[3]) - dist(p[0], p[3]));
+    const sample = vert.slice(0, CFG.ori.sample);
+    const res = await recognize(sample.map(b => recLine(page, b, 1)).concat(sample.map(b => recLine(page, b, -1))), 'rec', isCancelled);
+    const ccw = res.slice(0, sample.length).reduce((s, r) => s + r.conf, 0), cw = res.slice(sample.length).reduce((s, r) => s + r.conf, 0);
+    return ccw > cw ? 1 : -1;
+  }
+  // _upside_down: only for a page that reads badly; do its longest lines read better turned 180 degrees?
+  async function upsideDown(page, boxes, rec, isCancelled) {
+    const confs = rec.filter(r => Array.from(r.text).length >= 2).map(r => r.conf);
+    if (confs.length < 3 || median(confs) >= CFG.ori.flipBelow) return false;
+    const idx = boxes.map((b, i) => i).filter(i => vertical(boxes[i], 2.0) === -1)
+      .sort((p, q) => dist(boxes[q][0], boxes[q][1]) - dist(boxes[p][0], boxes[p][1])).slice(0, CFG.ori.sample);
+    if (idx.length < 3) return false;
+    const up = mean(idx.map(i => rec[i].conf));
+    const flipped = await recognize(idx.map(i => recLine(page, boxes[i], 2)), 'rec', isCancelled);
+    return mean(flipped.map(r => r.conf)) > up + CFG.ori.flipMargin;
+  }
+
+  // ---------- dewarp (phone photos) ----------
+  // Flat pages (the page mask covers >= skipCoverage of the image, as scans and PDFs do) are left alone.
+  async function dewarp(canvas, onStatus) {
+    await loadDewarp(onStatus);
+    if (onStatus) onStatus('กำลังตรวจว่าเป็นภาพถ่ายที่ต้องแก้โค้งหรือไม่', 0.05);
+    const S = 512, tmp = makeCanvas(S, S), tctx = tmp.getContext('2d', { willReadFrequently: true });
+    tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = 'high';
+    tctx.drawImage(canvas, 0, 0, S, S);
+    const mp = tctx.getImageData(0, 0, S, S).data, x = new Float32Array(3 * S * S);
+    for (let i = 0, j = 0; i < S * S; i++, j += 4) { x[i] = mp[j] / 255; x[S * S + i] = mp[j + 1] / 255; x[2 * S * S + i] = mp[j + 2] / 255; }
+    const m = (await run('dewarp_mask', x, [1, 3, S, S])).data;
+    // largest 8-connected component of the mask
+    const lab = new Int32Array(S * S), stack = new Int32Array(S * S);
+    let bestN = 0, cur = 0;
+    for (let st = 0; st < S * S; st++) {
+      if (lab[st] || m[st] <= CFG.dewarp.maskThresh) continue;
+      cur++; let top = 0, cnt = 0; stack[top++] = st; lab[st] = cur;
+      while (top) {
+        const p = stack[--top], py = (p / S) | 0, px = p - py * S; cnt++;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = px + dx, ny = py + dy;
+          if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+          const q = ny * S + nx;
+          if (!lab[q] && m[q] > CFG.dewarp.maskThresh) { lab[q] = cur; stack[top++] = q; }
+        }
+      }
+      if (cnt > bestN) bestN = cnt;
+    }
+    const coverage = bestN / (S * S), info = { coverage: Math.round(coverage * 1000) / 1000, applied: false };
+    if (coverage >= CFG.dewarp.skipCoverage || coverage < 0.05) return { canvas, info };
+    if (onStatus) onStatus('กำลังแก้ภาพโค้งจากภาพถ่าย', 0.08);
+    let W = canvas.width, H = canvas.height;
+    const f = Math.min(1, Math.sqrt(CFG.dewarp.maxPixels / (W * H)));
+    W = Math.max(1, Math.round(W * f)); H = Math.max(1, Math.round(H * f));
+    const src = makeCanvas(W, H), sctx = src.getContext('2d', { willReadFrequently: true });
+    sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(canvas, 0, 0, W, H);
+    const px = sctx.getImageData(0, 0, W, H).data, plane = W * H, xin = new Float32Array(3 * plane);
+    for (let i = 0, j = 0; i < plane; i++, j += 4) { xin[i] = px[j] / 255; xin[plane + i] = px[j + 1] / 255; xin[2 * plane + i] = px[j + 2] / 255; }
+    const y = await run('uvdoc', xin, [1, 3, H, W]);
+    const oh = y.dims[2], ow = y.dims[3], op = oh * ow, out = makeCanvas(ow, oh), octx = out.getContext('2d', { willReadFrequently: true });
+    const img = octx.createImageData(ow, oh);
+    for (let i = 0, j = 0; i < op; i++, j += 4) {
+      img.data[j] = Math.max(0, Math.min(255, y.data[i] * 255)); img.data[j + 1] = Math.max(0, Math.min(255, y.data[op + i] * 255));
+      img.data[j + 2] = Math.max(0, Math.min(255, y.data[2 * op + i] * 255)); img.data[j + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    info.applied = true;
+    return { canvas: out, info };
+  }
+
   // Word boxes along a line from the CTC character places (split at spaces).
   function words(rec, box, text, conf) {
     const whole = () => [{ text, conf, box }];
@@ -2392,24 +2749,10 @@ const OpenThaiOCR = (() => {
   }
 
   // ---------- page ----------
-  async function readPage(sourceCanvas, opts) {
-    opts = opts || {};
-    const isCancelled = opts.isCancelled || (() => false);
-    await load(opts.onStatus);
-    let canvas = sourceCanvas;
-    if (opts.onStatus) opts.onStatus('OpenThai กำลังหาบรรทัดข้อความ', 0.1);
-    let boxes = await detect(canvas);
-    let skew = pageSkew(boxes);
-    if (Math.abs(skew) >= CFG.deskewAbove) {
-      canvas = rotateCanvas(canvas, skew);
-      boxes = await detect(canvas);
-    } else skew = 0;
-    if (isCancelled()) throw new Error('__OCR_CANCELLED__');
-    const page = { width: canvas.width, height: canvas.height, gray: toGray(canvasPixels(canvas), canvas.width * canvas.height) };
-    if (!boxes.length && page.height <= 200 && page.width >= 1.5 * page.height)
-      boxes = [[[0, 0], [page.width - 1, 0], [page.width - 1, page.height - 1], [0, page.height - 1]]];
-    if (opts.onStatus) opts.onStatus(`OpenThai กำลังอ่าน ${boxes.length} บรรทัด`, 0.35);
-    // _page: pieces of a split line replace it only if they all read well and keep >= 90% of its characters.
+  const pageOf = canvas => ({ width: canvas.width, height: canvas.height, gray: toGray(canvasPixels(canvas), canvas.width * canvas.height) });
+  // _page: recognition, then reading order. Pieces of a split line replace it only if they all read well and keep
+  // >= 90% of its characters.
+  async function buildPage(page, boxes, isCancelled) {
     const groups = boxes.map(b => splitOne(page, b));
     const changed = groups.map((g, i) => g.length > 1 || g[0] !== boxes[i]);
     const pieces = [].concat(...groups), whole = boxes.filter((b, i) => changed[i]);
@@ -2428,11 +2771,47 @@ const OpenThaiOCR = (() => {
       }
       final.push(...g); rec.push(...r);
     });
-    const frag = fragments(final, rec);
+    return { boxes: final, rec, rows: readingOrder(final, pageSkew(final), rec.map(r => r.text)) };
+  }
+  async function readPage(sourceCanvas, opts) {
+    opts = opts || {};
+    const isCancelled = opts.isCancelled || (() => false), status = opts.onStatus || (() => {});
+    const check = () => { if (isCancelled()) throw new Error('__OCR_CANCELLED__'); };
+    await load(opts.onStatus);
+    let canvas = sourceCanvas, dewarpInfo = null;
+    if (opts.dewarp) {
+      const d = await dewarp(canvas, opts.onStatus);
+      canvas = d.canvas; dewarpInfo = d.info;
+      check();
+    }
+    status('OpenThai กำลังหาบรรทัดข้อความ', 0.1);
+    let page = pageOf(canvas), boxes = await detect(canvas), rotation = 0;
+    if (!boxes.length && page.height <= 200 && page.width >= 1.5 * page.height)
+      boxes = [[[0, 0], [page.width - 1, 0], [page.width - 1, page.height - 1], [0, page.height - 1]]];
+    const turn = async k => {
+      canvas = rot90Canvas(canvas, k); page = pageOf(canvas); boxes = await detect(canvas);
+    };
+    const k = await sideways(page, boxes, isCancelled);
+    if (k) { status('OpenThai กำลังหมุนหน้าที่ตะแคงให้ตั้งตรง', 0.15); await turn(k); rotation = k === -1 ? 90 : 270; }
+    let skew = pageSkew(boxes);
+    if (Math.abs(skew) >= CFG.deskewAbove) {
+      canvas = rotateCanvas(canvas, skew); page = pageOf(canvas); boxes = await detect(canvas);
+    } else skew = 0;
+    check();
+    status(`OpenThai กำลังอ่าน ${boxes.length} บรรทัด`, 0.35);
+    let pg = await buildPage(page, boxes, isCancelled);
+    if (!rotation && await upsideDown(page, pg.boxes, pg.rec, isCancelled)) {
+      status('OpenThai กำลังหมุนหน้าที่กลับหัว', 0.6);
+      await turn(2); rotation = 180;
+      pg = await buildPage(page, boxes, isCancelled);
+    }
+    const frag = fragments(pg.boxes, pg.rec);
+    for (const j of await attachMarks(page, pg, frag, isCancelled)) frag.add(j);
+    const final = pg.boxes, rec = pg.rec;
     await ninePass(page, final, rec, frag);
-    const rows = readingOrder(final), hmed = final.length ? lineHeight(final) : 1;
+    const hmed = final.length ? lineHeight(final) : 1;
     const lines = [], rowTexts = [], dropped = [];
-    rows.forEach((r, ri) => {
+    pg.rows.forEach((r, ri) => {
       const parts = [];
       for (const i of r) {
         if (frag.has(i)) continue;
@@ -2444,10 +2823,10 @@ const OpenThaiOCR = (() => {
       }
       if (parts.length) rowTexts.push(parts.join(' '));
     });
-    return { text: rowTexts.join('\n'), lines, dropped, skew, canvas, tsv: toTsv(lines) };
+    return { text: rowTexts.join('\n'), lines, dropped, skew, rotation, dewarp: dewarpInfo, canvas, tsv: toTsv(lines) };
   }
 
-  return { load, readPage, isLoaded: () => !!models, version: VERSION, canonical };
+  return { load, loadDewarp, readPage, isLoaded: () => !!models, version: VERSION, canonical };
 })();
 </script>
 <script>
@@ -4005,6 +4384,7 @@ const ocrWorkspace = document.getElementById('ocr-workspace');
 const ocrPreviewGrid = document.getElementById('ocr-previewGrid');
 const ocrEngine = document.getElementById('ocr-engine');
 const ocrEngineHint = document.getElementById('ocr-engineHint');
+const ocrDewarp = document.getElementById('ocr-dewarp');
 const ocrLanguage = document.getElementById('ocr-language');
 const ocrContentMode = document.getElementById('ocr-contentMode');
 const ocrTableDetection = document.getElementById('ocr-tableDetection');
@@ -4049,6 +4429,7 @@ const hasFile = !!ocrState.file;
 const useOpenThai = ocrEngine.value === 'openthai';
 ocrRunBtn.disabled = !hasFile || !selectedCount || ocrState.running || (!useOpenThai && typeof Tesseract === 'undefined');
 ocrEngine.disabled = ocrState.running;
+ocrDewarp.disabled = ocrState.running || !useOpenThai;
 ocrEngineHint.style.display = useOpenThai ? '' : 'none';
 ocrCancelBtn.disabled = !ocrState.running;
 ocrSelectAllBtn.disabled = !hasFile || ocrState.running;
@@ -4805,6 +5186,7 @@ ocrTableDetection.addEventListener('change', ocrUpdateUI);
 ocrLanguage.addEventListener('change', () => savePrefs({ ocrLanguage: ocrLanguage.value }));
 ocrResolution.addEventListener('change', () => savePrefs({ ocrResolution: ocrResolution.value }));
 ocrEngine.addEventListener('change', () => { ocrUpdateUI(); savePrefs({ ocrEngine: ocrEngine.value }); });
+ocrDewarp.addEventListener('change', () => savePrefs({ ocrDewarp: ocrDewarp.value }));
 
 ocrRunBtn.addEventListener('click', async () => {
 if (!ocrState.file || !ocrState.selectedPages.size || ocrState.running) return;
@@ -4829,6 +5211,7 @@ ocrStatus.textContent = `กำลัง OCR ${pages.length} หน้า...`;
 ocrUpdateUI();
 try {
 let activePageNumber = 1;
+const openThaiNotes = [];
 if (useOpenThai) {
 await OpenThaiOCR.load((msg, frac) => ocrSetProgress(Math.min(99, (frac || 0) * 100), msg));
 for (let i = 0; i < pages.length; i++) {
@@ -4840,10 +5223,13 @@ ocrSetProgress(base, `เตรียมหน้า ${i + 1}/${pages.length}`);
 let pageCanvas = ocrIsPdf(ocrState.file) ? await ocrRenderPdfPageForRecognition(pageIndex) : await ocrRenderImageForRecognition();
 if (ocrState.cancelRequested) throw new Error('__OCR_CANCELLED__');
 const result = await OpenThaiOCR.readPage(pageCanvas, {
+dewarp: ocrDewarp.value === '1',
 isCancelled: () => ocrState.cancelRequested,
 onStatus: (msg, frac) => ocrSetProgress(base + span * (frac || 0), `หน้า ${i + 1}/${pages.length} • ${msg}`)
 });
 ocrState.results.set(pageIndex, result.text);
+if (result.rotation) openThaiNotes.push(`หน้า ${pageIndex + 1} หมุน ${result.rotation}°`);
+if (result.dewarp && result.dewarp.applied) openThaiNotes.push(`หน้า ${pageIndex + 1} แก้ภาพโค้ง`);
 if (ocrContentMode.value !== 'text') {
 const tableResult = ocrExtractTable(result.tsv, result.canvas);
 if (tableResult) ocrState.tableResults.set(pageIndex, tableResult);
@@ -4898,7 +5284,7 @@ ocrSetProgress(100, `OCR เสร็จแล้ว ${pages.length} หน้�
 const chars = output.replace(/\s/g, '').length;
 const tableCount = Array.from(ocrState.tableResults.values()).filter(Boolean).length;
 const tableInfo = tableCount ? ` • พบตาราง ${tableCount} หน้า` : '';
-ocrStatus.textContent = `✅ OCR สำเร็จ ${pages.length} หน้า${useOpenThai ? ' (OpenThai 2.2)' : ''} • อ่านได้ประมาณ ${chars.toLocaleString()} ตัวอักษร${tableInfo}`;
+ocrStatus.textContent = `✅ OCR สำเร็จ ${pages.length} หน้า${useOpenThai ? ' (OpenThai 2.2)' : ''} • อ่านได้ประมาณ ${chars.toLocaleString()} ตัวอักษร${tableInfo}${openThaiNotes.length ? ' • ' + openThaiNotes.join(', ') : ''}`;
 showToast('OCR สำเร็จ', 'success');
 } catch (err) {
 if (ocrState.cancelRequested || (err && err.message === '__OCR_CANCELLED__')) {
@@ -5932,8 +6318,11 @@ const I18N_EN = {
 "เอนจิน OCR": "OCR engine",
 "OpenThai 2.2 OCR — แม่นยำภาษาไทย (แนะนำ)": "OpenThai 2.2 OCR — accurate Thai (recommended)",
 "Tesseract.js — รองรับตัวเลือกขั้นสูง": "Tesseract.js — advanced options",
-"โมเดล OCR ภาษาไทย + อังกฤษ ขนาดประมาณ 8 MB จาก iApp / OpenThai (Apache-2.0) ทำงานบน CPU ในเบราว์เซอร์ ครั้งแรกจะดาวน์โหลดโมเดลและเก็บไว้ในเครื่อง ระบบจะหาบรรทัด แก้หน้าเอียง และปรับภาพเองโดยอัตโนมัติ จึงไม่ใช้ตัวเลือก ภาษา / รูปแบบหน้าเอกสาร / ปรับภาพ / แก้ช่องว่าง / โมเดล ของ Tesseract • เหมาะกับเอกสารพิมพ์ ไม่รองรับลายมือ": "A Thai + English OCR model of about 8 MB from iApp / OpenThai (Apache-2.0), running on the CPU in your browser. The model is downloaded once and kept on this device. It finds lines, straightens skewed pages and adjusts the image by itself, so the Tesseract options (language, page layout, preprocessing, spacing, model) are not used • For printed documents; handwriting is not supported",
-"แนะนำสำหรับเอกสารพิมพ์ภาษาไทย ใช้ความละเอียด 3× หรือ 4× ได้ทันที ครั้งแรกจะดาวน์โหลดโมเดลประมาณ 8 MB (ตรวจ SHA-256 ก่อนใช้) และใช้จากแคชในครั้งต่อไป • ยังไม่หมุนหน้ากลับหัว/แนวตั้งอัตโนมัติ และอ่านเอกสารหลายคอลัมน์ทีละแถว": "Recommended for printed Thai documents; 3× or 4× resolution works well. The first run downloads about 8 MB of model files (SHA-256 checked) and later runs use the cached copy • Upside-down/sideways pages are not rotated automatically, and multi-column pages are read row by row",
+"โมเดล OCR ภาษาไทย + อังกฤษ ขนาดประมาณ 8 MB จาก iApp / OpenThai (Apache-2.0) ทำงานบน CPU ในเบราว์เซอร์ ครั้งแรกจะดาวน์โหลดโมเดลและเก็บไว้ในเครื่อง ระบบจะหาบรรทัด หมุนหน้าที่ตะแคง/กลับหัว แก้หน้าเอียง อ่านเอกสารหลายคอลัมน์ทีละคอลัมน์ ต่อวรรณยุกต์ที่ลอยห่างบรรทัด และปรับภาพเองโดยอัตโนมัติ จึงไม่ใช้ตัวเลือก ภาษา / รูปแบบหน้าเอกสาร / ปรับภาพ / แก้ช่องว่าง / โมเดล ของ Tesseract • เหมาะกับเอกสารพิมพ์ ไม่รองรับลายมือ": "A Thai + English OCR model of about 8 MB from iApp / OpenThai (Apache-2.0), running on the CPU in your browser. The model is downloaded once and kept on this device. It finds lines, turns sideways or upside-down pages upright, straightens skewed pages, reads multi-column pages column by column, puts floating tone marks back on their line and adjusts the image by itself, so the Tesseract options (language, page layout, preprocessing, spacing, model) are not used • For printed documents; handwriting is not supported",
+"แนะนำสำหรับเอกสารพิมพ์ภาษาไทย ใช้ความละเอียด 3× หรือ 4× ได้ทันที ครั้งแรกจะดาวน์โหลดโมเดลประมาณ 8 MB (ตรวจ SHA-256 ก่อนใช้) และใช้จากแคชในครั้งต่อไป • หน้าตะแคงหรือกลับหัวจะถูกหมุนให้ตั้งตรงอัตโนมัติ • ภาพถ่ายเอกสารจากมือถือที่โค้งงอ ให้เปิด “แก้ภาพโค้งอัตโนมัติ” (ดาวน์โหลดโมเดลเพิ่มครั้งแรก ~36 MB ภาพสแกน/PDF ที่เรียบอยู่แล้วจะไม่ถูกแก้)": "Recommended for printed Thai documents; 3× or 4× resolution works well. The first run downloads about 8 MB of model files (SHA-256 checked) and later runs use the cached copy • Sideways or upside-down pages are turned upright automatically • For curved phone photos of documents, turn on “Auto dewarp” (about 36 MB more on first use; flat scans/PDFs are left unchanged)",
+"ภาพถ่ายจากมือถือ (OpenThai)": "Phone photos (OpenThai)",
+"ไม่แก้ภาพโค้ง — สแกน / PDF": "No dewarp — scans / PDF",
+"แก้ภาพโค้งอัตโนมัติ (ดาวน์โหลดเพิ่ม ~36 MB)": "Auto dewarp (extra ~36 MB download)",
 "Tesseract — สำหรับเอกสารภาษาไทย:": "Tesseract — for Thai documents:",
 "ระบบจะใช้ TSV Bounding Box เพื่อจัดคำเป็นแถว/คอลัมน์ และตรวจเส้นตารางจากภาพเมื่อมีเส้นชัดเจน หากไม่พบเส้นจะใช้ตำแหน่งข้อความแทนโดยอัตโนมัติ": "The system uses TSV bounding boxes to arrange words into rows/columns and detects grid lines when visible. If no lines are found, it automatically falls back to text positions",
 "เลือกทุกหน้า": "Select all pages", "ไม่เลือก": "Select none", "0 หน้า": "0 pages",
@@ -6434,6 +6823,7 @@ if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
 }
 if (p.ocrLanguage) ocrLanguage.value = p.ocrLanguage;
 if (p.ocrEngine === 'openthai' || p.ocrEngine === 'tesseract') { ocrEngine.value = p.ocrEngine; ocrUpdateUI(); }
+if (p.ocrDewarp === '0' || p.ocrDewarp === '1') ocrDewarp.value = p.ocrDewarp;
 if (p.ocrResolution) ocrResolution.value = p.ocrResolution;
 if (p.ocrContentMode) ocrContentMode.value = p.ocrContentMode;
 if (p.lastTab && ['merge','split','jpeg','ocr','scan','compress','rotate','signature'].includes(p.lastTab)) switchTab(p.lastTab);
