@@ -1326,7 +1326,7 @@ input, select, textarea { font-size: 16px; }
 </div>
 <!-- แท็บ OCR -->
 <div id="ocr-tab" class="tab-content" role="tabpanel">
-<div class="tool-intro"><h2>OCR แปลงภาพเป็นข้อความ</h2><p>ใช้ Tesseract.js อ่านข้อความจาก PDF สแกนหรือรูปภาพ รองรับภาษาไทยและอังกฤษ</p></div>
+<div class="tool-intro"><h2>OCR แปลงภาพเป็นข้อความ</h2><p>อ่านข้อความจาก PDF สแกนหรือรูปภาพด้วย OpenThai 2.2 OCR หรือ Tesseract.js รองรับภาษาไทยและอังกฤษ ประมวลผลในเบราว์เซอร์ ไม่ส่งไฟล์ออกไปภายนอก</p></div>
 <div id="ocr-dropZone" class="drop-zone" tabindex="0" role="button" aria-label="เลือก PDF หรือรูปภาพเพื่อทำ OCR">
 <div class="upload-icon" aria-hidden="true">⌕</div>
 <div class="drop-title">ลาก PDF หรือรูปภาพมาวางที่นี่</div>
@@ -1337,6 +1337,13 @@ input, select, textarea { font-size: 16px; }
 <div id="ocr-workspace" hidden>
 <div class="toolbar" style="margin-top:16px;">
 <div class="ocr-options">
+<div class="ocr-option">
+<label for="ocr-engine">เอนจิน OCR</label>
+<select id="ocr-engine">
+<option value="openthai" selected>OpenThai 2.2 OCR — แม่นยำภาษาไทย (แนะนำ)</option>
+<option value="tesseract">Tesseract.js — รองรับตัวเลือกขั้นสูง</option>
+</select>
+</div>
 <div class="ocr-option">
 <label for="ocr-language">ภาษา</label>
 <select id="ocr-language">
@@ -1409,6 +1416,7 @@ input, select, textarea { font-size: 16px; }
 <option value="1">รักษาช่องว่างเดิม</option>
 </select>
 </div>
+<div id="ocr-engineHint" class="ocr-mode-hint"><strong>OpenThai 2.2 OCR:</strong> โมเดล OCR ภาษาไทย + อังกฤษ ขนาดประมาณ 8 MB จาก iApp / OpenThai (Apache-2.0) ทำงานบน CPU ในเบราว์เซอร์ ครั้งแรกจะดาวน์โหลดโมเดลและเก็บไว้ในเครื่อง ระบบจะหาบรรทัด แก้หน้าเอียง และปรับภาพเองโดยอัตโนมัติ จึงไม่ใช้ตัวเลือก ภาษา / รูปแบบหน้าเอกสาร / ปรับภาพ / แก้ช่องว่าง / โมเดล ของ Tesseract • เหมาะกับเอกสารพิมพ์ ไม่รองรับลายมือ</div>
 <div class="ocr-mode-hint"><strong>OCR ตาราง:</strong> ระบบจะใช้ TSV Bounding Box เพื่อจัดคำเป็นแถว/คอลัมน์ ซ่อมคำภาษาไทยที่ถูกแบ่งข้าม Cell และตรวจเส้นตารางจากภาพเมื่อมีเส้นชัดเจน หากไม่พบเส้นจะใช้ตำแหน่งข้อความแทนโดยอัตโนมัติ</div>
 </div>
 </div>
@@ -1467,7 +1475,7 @@ input, select, textarea { font-size: 16px; }
 <div id="ocr-aiReview" class="ocr-ai-review"><div class="ocr-ai-review-grid"><div class="ocr-ai-column"><div class="ocr-ai-column-head">ข้อความ OCR ต้นฉบับ</div><textarea id="ocr-aiOriginal" class="ocr-ai-text" readonly></textarea></div><div class="ocr-ai-column"><div class="ocr-ai-column-head">ข้อความที่ AI แนะนำ</div><textarea id="ocr-aiCorrected" class="ocr-ai-text" spellcheck="false"></textarea></div></div><div class="ocr-ai-review-actions"><span id="ocr-aiDiffSummary" class="ocr-ai-note"></span><button id="ocr-aiDiscardBtn" class="btn btn-secondary" type="button">ทิ้งผลลัพธ์</button><button id="ocr-aiApplyBtn" class="btn btn-primary" type="button">ใช้ข้อความที่แก้ไขแล้ว</button><button id="ocr-aiApplyTablesBtn" class="btn btn-primary" type="button">ใช้ข้อความและแทนที่ตาราง</button></div></div>
 </section>
 
-<div class="ocr-note"><strong>สำหรับเอกสารภาษาไทย:</strong> แนะนำความละเอียด 4× + "เอกสารสแกน" + "Smart — ใช้ตำแหน่งคำ" ระบบจะใช้ TSV bounding box ของ Tesseract เพื่อแยกช่องว่างจริงออกจากช่องว่างที่เกิดจากการแยกพยัญชนะ/สระ/วรรณยุกต์ และปรับข้อความไทยให้อ่านต่อเนื่องขึ้นอัตโนมัติ<br><strong>สำหรับตาราง:</strong> ใช้ "อัตโนมัติ" ก่อน หากตารางไม่มีเส้นให้เลือก "ตารางไม่มีเส้น" เพื่อบังคับจัดคอลัมน์จากตำแหน่งข้อความ<br>หมายเหตุ: ครั้งแรกต้องดาวน์โหลดโมเดลภาษา หากเลือก Best Accuracy จะใช้ข้อมูลภาษาขนาดใหญ่กว่าและใช้เวลาโหลดนานขึ้น</div>
+<div class="ocr-note"><strong>OpenThai 2.2 OCR:</strong> แนะนำสำหรับเอกสารพิมพ์ภาษาไทย ใช้ความละเอียด 3× หรือ 4× ได้ทันที ครั้งแรกจะดาวน์โหลดโมเดลประมาณ 8 MB (ตรวจ SHA-256 ก่อนใช้) และใช้จากแคชในครั้งต่อไป • ยังไม่หมุนหน้ากลับหัว/แนวตั้งอัตโนมัติ และอ่านเอกสารหลายคอลัมน์ทีละแถว<br><strong>Tesseract — สำหรับเอกสารภาษาไทย:</strong> แนะนำความละเอียด 4× + "เอกสารสแกน" + "Smart — ใช้ตำแหน่งคำ" ระบบจะใช้ TSV bounding box ของ Tesseract เพื่อแยกช่องว่างจริงออกจากช่องว่างที่เกิดจากการแยกพยัญชนะ/สระ/วรรณยุกต์ และปรับข้อความไทยให้อ่านต่อเนื่องขึ้นอัตโนมัติ<br><strong>สำหรับตาราง:</strong> ใช้ "อัตโนมัติ" ก่อน หากตารางไม่มีเส้นให้เลือก "ตารางไม่มีเส้น" เพื่อบังคับจัดคอลัมน์จากตำแหน่งข้อความ<br>หมายเหตุ: ครั้งแรกต้องดาวน์โหลดโมเดลภาษา หากเลือก Best Accuracy จะใช้ข้อมูลภาษาขนาดใหญ่กว่าและใช้เวลาโหลดนานขึ้น</div>
 </div>
 
 <!-- แท็บ Scan to PDF -->
@@ -1754,6 +1762,694 @@ input, select, textarea { font-size: 16px; }
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+/* ========== OpenThai 2.2 OCR (iapp/OpenThai2.2-OCR-Text-20261127, Apache-2.0) ==========
+ * Browser port of the model's runtime/line_engine.py on onnxruntime-web:
+ * DB line detector (det.onnx) -> line crops -> CTC line recognizer (rec.onnx, H=48)
+ * -> second recognizer for loopless Thai fonts (rec2.onnx) -> ๕/๙ judge (judge9.onnx)
+ * -> Thai canonical form. Settings follow the model's config.json + det.yml (v2.2.1).
+ * Not ported: automatic 90/180° page rotation, column-by-column reading order,
+ * floating-mark re-attachment and phone-photo dewarping. */
+const OpenThaiOCR = (() => {
+  const VERSION = '2.2.1';
+  const ORT_VERSION = '1.31.1';
+  const ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
+  const SOURCES = [
+    'https://huggingface.co/iapp/OpenThai2.2-OCR-Text-20261127/resolve/main/',
+    // Mirror of the same release, pinned to a commit. Every file is checked against the official SHA-256 below.
+    'https://cdn.jsdelivr.net/gh/pawanpanpan/thai-ocr-kit@d89110e253a286cfc77e2b83b64989015326a992/model/'
+  ];
+  const FILES = {
+    'det.onnx': '193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8',
+    'rec.onnx': '82ec89533346faadcb30df96703dad2dd7521de65709e60d83fd9745b8968124',
+    'rec2.onnx': '6ec0f96f5ade665fc7eb33a9800ed055bc220870cbf963cf97c4750e64cd27ce',
+    'judge9.onnx': '8e421711f75ecdfa974677f0b76e0771af6cd64170bde0b299c7fe02343e242a',
+    'rec_dict.txt': '259ef2636cec0eeae225ae9fd9a63fa9305285650c22d7ec34fe8a82b24c2f1a'
+  };
+  const CACHE_NAME = 'openthai-ocr-' + VERSION;
+  const CFG = {
+    det: { limit: 1280, thresh: 0.2, boxThresh: 0.4, unclip: 1.4, minSize: 3, maxCandidates: 3000, splitGap: 1.2 },
+    rec: { height: 48, maxW: 3200, batch: 16, dropBelow: 0.8, minChars: 2, minCharsDigits: 1, minCharsDigitsHeight: 0.62,
+           minCharsLatin: true, junkBelow: 0.9, junkInvalid: 0.05 },
+    deskewAbove: 2.5, judge9: 0.95, decimalComma: true
+  };
+  const DET_MEAN = [0.485, 0.456, 0.406], DET_STD = [0.229, 0.224, 0.225];
+
+  let ortPromise = null, loadPromise = null, models = null, chars = null;
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src; s.async = true; s.crossOrigin = 'anonymous';
+      s.onload = resolve; s.onerror = () => reject(new Error('โหลด ONNX Runtime ไม่สำเร็จ: ' + src));
+      document.head.appendChild(s);
+    });
+  }
+  async function getOrt() {
+    if (!ortPromise) ortPromise = (async () => {
+      if (typeof ort === 'undefined') await loadScript(ORT_BASE + 'ort.wasm.min.js');
+      ort.env.wasm.wasmPaths = ORT_BASE;
+      ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1;
+      return ort;
+    })().catch(e => { ortPromise = null; throw e; });
+    return ortPromise;
+  }
+  function hex(buf) { return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join(''); }
+  async function sha256(buf) { return hex(await crypto.subtle.digest('SHA-256', buf)); }
+
+  async function fetchFile(name, onProgress) {
+    const want = FILES[name];
+    const canHash = !!(self.crypto && crypto.subtle);
+    let cache = null;
+    try { cache = self.caches ? await caches.open(CACHE_NAME) : null; } catch (e) { cache = null; }
+    if (cache) {
+      const hit = await cache.match(name);
+      if (hit) {
+        const buf = await hit.arrayBuffer();
+        if (!canHash || await sha256(buf) === want) return buf;
+        await cache.delete(name);
+      }
+    }
+    let lastErr = null;
+    for (const base of SOURCES) {
+      // Without WebCrypto the file cannot be checked: then only the official repository is used.
+      if (!canHash && base !== SOURCES[0]) continue;
+      try {
+        const res = await fetch(base + name, { mode: 'cors', credentials: 'omit' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const total = Number(res.headers.get('content-length')) || 0;
+        let buf;
+        if (res.body && res.body.getReader) {
+          const reader = res.body.getReader(), parts = [];
+          let got = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            parts.push(value); got += value.length;
+            if (onProgress) onProgress(got, total);
+          }
+          const out = new Uint8Array(got);
+          let o = 0;
+          for (const p of parts) { out.set(p, o); o += p.length; }
+          buf = out.buffer;
+        } else buf = await res.arrayBuffer();
+        if (canHash && await sha256(buf) !== want) throw new Error('SHA-256 ไม่ตรงกับไฟล์ต้นฉบับ');
+        if (cache) { try { await cache.put(name, new Response(buf.slice(0))); } catch (e) { /* quota */ } }
+        return buf;
+      } catch (e) { lastErr = e; console.warn(`OpenThai OCR: ${base}${name}:`, e); }
+    }
+    throw new Error(`ดาวน์โหลดโมเดล ${name} ไม่สำเร็จ (${lastErr ? lastErr.message : 'unknown'})`);
+  }
+
+  async function load(onStatus) {
+    if (models) return;
+    if (!loadPromise) loadPromise = (async () => {
+      const o = await getOrt();
+      const names = Object.keys(FILES);
+      const bufs = {};
+      for (let i = 0; i < names.length; i++) {
+        const n = names[i];
+        bufs[n] = await fetchFile(n, (got, total) => {
+          if (onStatus) onStatus(`ดาวน์โหลดโมเดล OpenThai ${i + 1}/${names.length} (${n}) ${total ? Math.round(got / total * 100) + '%' : Math.round(got / 1024) + ' KB'}`, (i + (total ? got / total : 0)) / names.length);
+        });
+        if (onStatus) onStatus(`โหลดโมเดล OpenThai ${i + 1}/${names.length}`, (i + 1) / names.length);
+      }
+      const dict = new TextDecoder('utf-8').decode(bufs['rec_dict.txt']).split('\n').filter(c => c);
+      const opts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', enableCpuMemArena: false, enableMemPattern: false };
+      const m = {};
+      for (const n of ['det', 'rec', 'rec2', 'judge9']) m[n] = await o.InferenceSession.create(new Uint8Array(bufs[n + '.onnx']), opts);
+      chars = [''].concat(dict, [' ']);
+      models = m;
+    })().catch(e => { loadPromise = null; throw e; });
+    return loadPromise;
+  }
+
+  async function run(name, data, dims) {
+    const s = models[name];
+    const feeds = {}; feeds[s.inputNames[0]] = new ort.Tensor('float32', data, dims);
+    const out = await s.run(feeds);
+    const t = out[s.outputNames[0]];
+    return { data: t.data, dims: t.dims };
+  }
+  const tick = () => new Promise(r => setTimeout(r, 0));
+
+  // ---------- image helpers ----------
+  function canvasPixels(canvas) {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  }
+  function toGray(rgba, n) {
+    const g = new Float32Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = 0.299 * rgba[j] + 0.587 * rgba[j + 1] + 0.114 * rgba[j + 2];
+    return g;
+  }
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
+  }
+  function rotateCanvas(src, deg) {
+    const a = deg * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    const w = src.width, h = src.height, W = Math.ceil(w * c + h * s), H = Math.ceil(w * s + h * c);
+    const out = makeCanvas(W, H), ctx = out.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.translate(W / 2, H / 2); ctx.rotate(-a); ctx.drawImage(src, -w / 2, -h / 2);
+    return out;
+  }
+  // Bilinear sample of a grey page with replicated borders.
+  function sample(page, x, y) {
+    const { gray, width: w, height: h } = page;
+    x = Math.min(Math.max(x, 0), w - 1); y = Math.min(Math.max(y, 0), h - 1);
+    const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(x0 + 1, w - 1), y1 = Math.min(y0 + 1, h - 1);
+    const fx = x - x0, fy = y - y0, r0 = y0 * w, r1 = y1 * w;
+    const a = gray[r0 + x0] + (gray[r0 + x1] - gray[r0 + x0]) * fx;
+    const b = gray[r1 + x0] + (gray[r1 + x1] - gray[r1 + x0]) * fx;
+    return a + (b - a) * fy;
+  }
+  const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  // crop_line size: the quad's longer opposite sides.
+  function quadSize(q) {
+    return [Math.max(1, Math.floor(Math.max(dist(q[0], q[1]), dist(q[2], q[3])))),
+            Math.max(1, Math.floor(Math.max(dist(q[0], q[3]), dist(q[1], q[2]))))];
+  }
+  // Grey line image of quad q (tl, tr, br, bl), outW x outH, sampled from the page (supersampled when shrinking).
+  function warp(page, q, outW, outH, cropW, cropH) {
+    const out = new Float32Array(outW * outH);
+    const ux = [(q[1][0] - q[0][0]) / cropW, (q[1][1] - q[0][1]) / cropW];
+    const vy = [(q[3][0] - q[0][0]) / cropH, (q[3][1] - q[0][1]) / cropH];
+    const sx = cropW / outW, sy = cropH / outH;
+    const nx = Math.min(4, Math.max(1, Math.round(sx))), ny = Math.min(4, Math.max(1, Math.round(sy)));
+    for (let v = 0; v < outH; v++) {
+      for (let u = 0; u < outW; u++) {
+        let acc = 0;
+        for (let j = 0; j < ny; j++) {
+          const cy = (v + (j + 0.5) / ny) * sy - 0.5;
+          for (let i = 0; i < nx; i++) {
+            const cx = (u + (i + 0.5) / nx) * sx - 0.5;
+            acc += sample(page, q[0][0] + cx * ux[0] + cy * vy[0], q[0][1] + cx * ux[1] + cy * vy[1]);
+          }
+        }
+        out[v * outW + u] = acc / (nx * ny);
+      }
+    }
+    return out;
+  }
+  function medianOf(arr) {
+    const s = Array.from(arr).sort((a, b) => a - b), n = s.length;
+    return n % 2 ? s[(n - 1) >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2;
+  }
+  // _flatten: dark text on white from any crop; background = per-column median of the top/bottom margin rows,
+  // median-filtered along the line.
+  function flatten(g, w, h) {
+    const k = Math.max(2, Math.floor(h / 6));
+    const bg0 = new Uint8Array(w), col = new Array(2 * k);
+    for (let x = 0; x < w; x++) {
+      for (let i = 0; i < k; i++) { col[i] = Math.round(g[i * w + x]); col[k + i] = Math.round(g[(h - k + i) * w + x]); }
+      bg0[x] = Math.floor(medianOf(col));
+    }
+    const win = Math.max(3, Math.min(h | 1, 255)), r = win >> 1, bg = new Float32Array(w), hist = new Int32Array(256);
+    for (let x = 0; x < w; x++) {
+      if (x === 0) { hist.fill(0); for (let d = -r; d <= r; d++) hist[bg0[Math.min(Math.max(x + d, 0), w - 1)]]++; }
+      else { hist[bg0[Math.max(x - r - 1, 0)]]--; hist[bg0[Math.min(x + r, w - 1)]]++; }
+      let c = 0, m = 0;
+      for (; m < 256; m++) { c += hist[m]; if (c > r) break; }
+      bg[x] = m;
+    }
+    const d = new Float32Array(w * h), dh = new Int32Array(256);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const v = Math.abs(Math.round(g[y * w + x]) - bg[x]); d[y * w + x] = v; dh[Math.min(255, v | 0)]++;
+    }
+    const target = 0.98 * w * h;
+    let c = 0, hi = 0;
+    for (; hi < 256; hi++) { c += dh[hi]; if (c >= target) break; }
+    hi = Math.max(hi, 24);
+    const out = new Float32Array(w * h);
+    for (let i = 0; i < out.length; i++) out[i] = Math.floor(255 - Math.min(255, Math.max(0, d[i] * 255 / hi)));
+    return out;
+  }
+
+  // ---------- detection ----------
+  function orderPoints(pts) {
+    const p = pts.slice().sort((a, b) => a[0] - b[0]);
+    const left = [p[0], p[1]].sort((a, b) => a[1] - b[1]), right = [p[2], p[3]].sort((a, b) => a[1] - b[1]);
+    return [left[0], right[0], right[1], left[1]].map(q => [q[0], q[1]]);
+  }
+  function convexHull(points) {
+    const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (p.length < 3) return p;
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lower = [], upper = [];
+    for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
+    for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+    upper.pop(); lower.pop();
+    return lower.concat(upper);
+  }
+  // Minimum-area rectangle of a point set: {c, w, h, angle} with u along w.
+  function minAreaRect(points) {
+    const hull = convexHull(points);
+    if (hull.length === 1) return { c: hull[0].slice(), w: 0, h: 0, u: [1, 0] };
+    let best = null;
+    for (let i = 0; i < hull.length; i++) {
+      const a = hull[i], b = hull[(i + 1) % hull.length];
+      let ex = b[0] - a[0], ey = b[1] - a[1];
+      const len = Math.hypot(ex, ey);
+      if (!len) continue;
+      ex /= len; ey /= len;
+      let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+      for (const q of hull) {
+        const pu = q[0] * ex + q[1] * ey, pv = -q[0] * ey + q[1] * ex;
+        if (pu < minU) minU = pu; if (pu > maxU) maxU = pu; if (pv < minV) minV = pv; if (pv > maxV) maxV = pv;
+      }
+      const area = (maxU - minU) * (maxV - minV);
+      if (!best || area < best.area) {
+        const cu = (minU + maxU) / 2, cv = (minV + maxV) / 2;
+        best = { area, w: maxU - minU, h: maxV - minV, u: [ex, ey], c: [cu * ex - cv * ey, cu * ey + cv * ex] };
+      }
+    }
+    return best;
+  }
+  function rectPoints(r, grow) {
+    const hw = r.w / 2 + grow, hh = r.h / 2 + grow, u = r.u, v = [-u[1], u[0]];
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [r.c[0] + a * hw * u[0] + b * hh * v[0], r.c[1] + a * hw * u[1] + b * hh * v[1]]);
+  }
+  function insideConvex(q, x, y) {
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4];
+      const cr = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+      if (cr !== 0) { const s = cr > 0 ? 1 : -1; if (!sign) sign = s; else if (s !== sign) return false; }
+    }
+    return true;
+  }
+  function boxScore(prob, pw, ph, q) {
+    const xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+    const x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(pw - 1, Math.ceil(Math.max(...xs)));
+    const y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(ph - 1, Math.ceil(Math.max(...ys)));
+    const qi = q.map(p => [Math.trunc(p[0]), Math.trunc(p[1])]);
+    let s = 0, n = 0;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (insideConvex(qi, x, y)) { s += prob[y * pw + x]; n++; }
+    return n ? s / n : 0;
+  }
+  async function detect(canvas) {
+    const c = CFG.det, W0 = canvas.width, H0 = canvas.height;
+    const pad = Math.max(8, Math.floor(0.05 * Math.min(H0, W0)));
+    const w = W0 + 2 * pad, h = H0 + 2 * pad;
+    const s = Math.min(c.limit / Math.max(h, w), 4.0);
+    const rh = Math.max(32, Math.round(h * s / 32) * 32), rw = Math.max(32, Math.round(w * s / 32) * 32);
+    const tmp = makeCanvas(rw, rh), ctx = tmp.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, rw, rh);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, pad * rw / w, pad * rh / h, W0 * rw / w, H0 * rh / h);
+    const px = ctx.getImageData(0, 0, rw, rh).data, plane = rw * rh, x = new Float32Array(3 * plane);
+    for (let i = 0, j = 0; i < plane; i++, j += 4) {   // BGR order, as the model was trained (cv2)
+      x[i] = (px[j + 2] / 255 - DET_MEAN[0]) / DET_STD[0];
+      x[plane + i] = (px[j + 1] / 255 - DET_MEAN[1]) / DET_STD[1];
+      x[2 * plane + i] = (px[j] / 255 - DET_MEAN[2]) / DET_STD[2];
+    }
+    const out = await run('det', x, [1, 3, rh, rw]);
+    const ph = out.dims[2], pw = out.dims[3], prob = out.data;
+    // Connected regions of the thresholded map (8-connected) stand in for cv2.findContours.
+    const label = new Int32Array(pw * ph), stack = new Int32Array(pw * ph);
+    const sx = w / pw, sy = h / ph, boxes = [];
+    let regions = 0;
+    for (let start = 0; start < pw * ph && regions < c.maxCandidates; start++) {
+      if (label[start] || prob[start] <= c.thresh) continue;
+      regions++;
+      let top = 0; stack[top++] = start; label[start] = regions;
+      const edge = [];
+      while (top) {
+        const p = stack[--top], py = (p / pw) | 0, pxx = p - py * pw;
+        let boundary = false;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const nx = pxx + dx, ny = py + dy;
+          if (nx < 0 || ny < 0 || nx >= pw || ny >= ph) { boundary = true; continue; }
+          const n = ny * pw + nx;
+          if (prob[n] <= c.thresh) { if (!dx || !dy) boundary = true; continue; }
+          if (!label[n]) { label[n] = regions; stack[top++] = n; }
+        }
+        if (boundary) edge.push([pxx, py]);
+      }
+      const r = minAreaRect(edge);
+      if (Math.min(r.w, r.h) < c.minSize) continue;
+      const core = rectPoints(r, 0);
+      if (boxScore(prob, pw, ph, core) < c.boxThresh) continue;
+      const perim = 2 * (r.w + r.h);
+      if (!perim) continue;
+      const grow = r.w * r.h * c.unclip / perim;     // pyclipper round offset of a rectangle -> its minAreaRect
+      if (Math.min(r.w, r.h) + 2 * grow < c.minSize + 2) continue;
+      const q = orderPoints(rectPoints(r, grow)).map(p => [
+        Math.min(Math.max(p[0] * sx - pad, 0), W0 - 1), Math.min(Math.max(p[1] * sy - pad, 0), H0 - 1)]);
+      const xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+      if (Math.max(...xs) - Math.min(...xs) >= 2 && Math.max(...ys) - Math.min(...ys) >= 2) boxes.push(q);
+    }
+    return boxes;
+  }
+  function lineHeight(boxes) {
+    const hs = boxes.map(b => Math.max(dist(b[0], b[3]), 1));
+    const lines = hs.filter((h, i) => dist(boxes[i][0], boxes[i][1]) >= 2 * h);
+    return hs.length ? medianOf(lines.length >= 3 ? lines : hs) : 1;
+  }
+  function pageSkew(boxes) {
+    const a = [];
+    for (const b of boxes) {
+      const dx = b[1][0] - b[0][0], dy = b[1][1] - b[0][1];
+      if (Math.hypot(dx, dy) >= 3 * Math.max(dist(b[0], b[3]), 1)) a.push(Math.atan2(dy, dx) * 180 / Math.PI);
+    }
+    return a.length ? medianOf(a) : 0;
+  }
+
+  // ---------- recognition ----------
+  // Line image at the recognizer's height, flattened: {g, w}. rot: 0, 1 (np.rot90 k=1) or -1.
+  function recLine(page, box, rot) {
+    let q = box;
+    if (rot === 1) q = [box[1], box[2], box[3], box[0]];
+    else if (rot === -1) q = [box[3], box[0], box[1], box[2]];
+    const [cw, ch] = quadSize(q), H = CFG.rec.height;
+    const w = Math.min(CFG.rec.maxW, Math.max(1, Math.ceil(H * cw / ch)));
+    return { g: flatten(warp(page, q, w, H, cw, ch), w, H), w };
+  }
+  function ctcDecode(p, T, C, stride, width) {
+    const ids = new Int32Array(T), conf = new Float32Array(T);
+    for (let t = 0; t < T; t++) {
+      let bi = 0, bv = -Infinity;
+      for (let k = 0, o = t * C; k < C; k++) if (p[o + k] > bv) { bv = p[o + k]; bi = k; }
+      ids[t] = bi; conf[t] = bv;
+    }
+    const out = [];
+    for (let t = 0; t < T;) {
+      let end = t + 1;
+      while (end < T && ids[end] === ids[t]) end++;
+      if (ids[t] !== 0) out.push([ids[t] < chars.length ? chars[ids[t]] : '', Math.min(1, t * stride / width), Math.min(1, end * stride / width), conf[t]]);
+      t = end;
+    }
+    const text = out.map(c => c[0]).join('');
+    return { text, conf: out.length ? out.reduce((s, c) => s + c[3], 0) / out.length : 0, chars: out };
+  }
+  async function recognize(lines, model, isCancelled) {
+    const H = CFG.rec.height, bs = CFG.rec.batch, res = new Array(lines.length);
+    const order = lines.map((l, i) => i).sort((a, b) => lines[a].w - lines[b].w);
+    for (let b = 0; b < order.length; b += bs) {
+      if (isCancelled && isCancelled()) throw new Error('__OCR_CANCELLED__');
+      const idx = order.slice(b, b + bs);
+      const W = Math.min(CFG.rec.maxW, Math.max(16, Math.max(...idx.map(i => lines[i].w))));
+      const x = new Float32Array(idx.length * 3 * H * W), plane = H * W;   // 0 = mid-grey padding
+      idx.forEach((i, n) => {
+        const { g, w } = lines[i], base = n * 3 * plane;
+        for (let y = 0; y < H; y++) for (let xx = 0; xx < w; xx++) {
+          const v = g[y * w + xx] / 127.5 - 1, o = y * W + xx;
+          x[base + o] = v; x[base + plane + o] = v; x[base + 2 * plane + o] = v;
+        }
+      });
+      const out = await run(model || 'rec', x, [idx.length, 3, H, W]);
+      const T = out.dims[1], C = out.dims[2];
+      idx.forEach((i, n) => { res[i] = ctcDecode(out.data.subarray(n * T * C, (n + 1) * T * C), T, C, W / T, lines[i].w); });
+      await tick();
+    }
+    return res;
+  }
+  function mixed(text) {
+    let n = 0;
+    for (const tok of text.split(/\s+/)) if (/[ก-๎]/.test(tok)) n += (tok.match(/[A-Za-z]/g) || []).length;
+    return n;
+  }
+  // _read_boxes: tall boxes are also read turned both ways; lines mixing Latin into Thai words get rec2.
+  async function readBoxes(page, boxes, isCancelled) {
+    const lines = boxes.map(b => recLine(page, b, 0));
+    const tall = [];
+    boxes.forEach((b, n) => { const [cw, ch] = quadSize(b); if (ch >= 1.5 * cw) tall.push(n); });
+    const extra = [];
+    for (const k of [1, -1]) for (const n of tall) extra.push(recLine(page, boxes[n], k));
+    const res = await recognize(lines.concat(extra), 'rec', isCancelled);
+    const out = res.slice(0, lines.length);
+    tall.forEach((n, j) => {
+      for (const alt of [res[lines.length + j], res[lines.length + tall.length + j]])
+        if (alt.conf > out[n].conf) out[n] = { text: alt.text, conf: alt.conf, chars: null };
+    });
+    const sus = out.map((r, n) => (r.chars && mixed(r.text) >= 1 ? n : -1)).filter(n => n >= 0);
+    if (sus.length) {
+      const alt = await recognize(sus.map(n => lines[n]), 'rec2', isCancelled);
+      sus.forEach((n, j) => { if (mixed(alt[j].text) < mixed(out[n].text)) out[n] = alt[j]; });
+    }
+    return out;
+  }
+  // split_one: cut a line box at blank stretches >= splitGap x its height.
+  function splitOne(page, b) {
+    const ratio = CFG.det.splitGap, [w, h] = quadSize(b);
+    if (w < 4 * h || h < 4) return [b];
+    const g = flatten(warp(page, b, w, h, w, h), w, h), ink = new Uint8Array(w);
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (g[y * w + x] < 128) { ink[x] = 1; break; }
+    const segs = [];
+    let start = -1, blank = 0;
+    for (let x = 0; x < w; x++) {
+      if (ink[x]) {
+        if (start < 0) start = x;
+        else if (blank >= ratio * h) { segs.push([start, x - blank]); start = x; }
+        blank = 0;
+      } else if (start >= 0) blank++;
+    }
+    if (start >= 0) segs.push([start, w - blank]);
+    if (!segs.length || (segs.length === 1 && segs[0][0] < ratio * h && w - segs[0][1] < ratio * h)) return [b];
+    const top = [b[1][0] - b[0][0], b[1][1] - b[0][1]], bot = [b[2][0] - b[3][0], b[2][1] - b[3][1]], pad = 0.15 * h;
+    return segs.map(([x0, x1]) => {
+      const t0 = Math.max(0, (x0 - pad) / w), t1 = Math.min(1, (x1 + pad) / w);
+      return [[b[0][0] + t0 * top[0], b[0][1] + t0 * top[1]], [b[0][0] + t1 * top[0], b[0][1] + t1 * top[1]],
+              [b[3][0] + t1 * bot[0], b[3][1] + t1 * bot[1]], [b[3][0] + t0 * bot[0], b[3][1] + t0 * bot[1]]];
+    });
+  }
+  // judge9: ๕ that old typefaces' ๙ is read as; a 48x80 window around each one.
+  async function ninePass(page, boxes, rec, skip) {
+    const at = [], wins = [];
+    rec.forEach((r, i) => {
+      if (skip.has(i) || !r.chars || r.text.indexOf('๕') < 0) return;
+      const [w, h] = quadSize(boxes[i]);
+      if (h >= 1.5 * w) return;
+      const q = boxes[i], ux = [(q[1][0] - q[0][0]) / w, (q[1][1] - q[0][1]) / w], vy = [(q[3][0] - q[0][0]) / h, (q[3][1] - q[0][1]) / h];
+      const n = Math.max(1, Math.min(4, Math.round(h / 48)));
+      r.chars.forEach((c, k) => {
+        if (c[0] !== '๕') return;
+        const a = Math.round((c[1] + c[2]) / 2 * w - h), win = new Float32Array(48 * 80);
+        for (let v = 0; v < 48; v++) for (let u = 8; u < 88; u++) {
+          let acc = 0;
+          for (let j = 0; j < n; j++) for (let i2 = 0; i2 < n; i2++) {
+            const cx = Math.min(Math.max(a + (u + (i2 + 0.5) / n) * (2 * h / 96) - 0.5, 0), w - 1);
+            const cy = Math.min(Math.max((v + (j + 0.5) / n) * (h / 48) - 0.5, 0), h - 1);
+            acc += sample(page, q[0][0] + cx * ux[0] + cy * vy[0], q[0][1] + cx * ux[1] + cy * vy[1]);
+          }
+          win[v * 80 + (u - 8)] = Math.round(acc / (n * n)) / 127.5 - 1;
+        }
+        at.push([i, k]); wins.push(win);
+      });
+    });
+    for (let b = 0; b < at.length; b += 64) {
+      const part = wins.slice(b, b + 64), x = new Float32Array(part.length * 48 * 80);
+      part.forEach((wv, n) => x.set(wv, n * 48 * 80));
+      const out = await run('judge9', x, [part.length, 1, 48, 80]);
+      at.slice(b, b + 64).forEach(([i, k], n) => {
+        if (out.data[n] >= CFG.judge9) {
+          rec[i].chars[k] = ['๙'].concat(rec[i].chars[k].slice(1));
+          rec[i].text = rec[i].chars.map(c => c[0]).join('');
+        }
+      });
+    }
+  }
+
+  // ---------- text ----------
+  const PUA = { 0xF700: 0x0E10, 0xF701: 0x0E34, 0xF702: 0x0E35, 0xF703: 0x0E36, 0xF704: 0x0E37, 0xF705: 0x0E48, 0xF706: 0x0E49,
+    0xF707: 0x0E4A, 0xF708: 0x0E4B, 0xF709: 0x0E4C, 0xF70A: 0x0E48, 0xF70B: 0x0E49, 0xF70C: 0x0E4A, 0xF70D: 0x0E4B, 0xF70E: 0x0E4C,
+    0xF70F: 0x0E0D, 0xF710: 0x0E31, 0xF711: 0x0E4D, 0xF712: 0x0E47, 0xF713: 0x0E48, 0xF714: 0x0E49, 0xF715: 0x0E4A, 0xF716: 0x0E4B,
+    0xF717: 0x0E4C, 0xF718: 0x0E38, 0xF719: 0x0E39, 0xF71A: 0x0E3A };
+  const VOWEL_MARKS = 'ัิีึืฺุู็', TONE_MARKS = '่้๊๋์๎', MARK_RUN = /[ัิีึืฺุู็่้๊๋์๎ํ]{2,}/g;
+  // thai_norm.canonical
+  function canonical(text) {
+    let t = '';
+    for (const ch of String(text || '')) {
+      const cp = ch.codePointAt(0);
+      if (PUA[cp]) t += String.fromCodePoint(PUA[cp]);
+      else if ('​‌‍⁠­﻿'.includes(ch)) continue;
+      else if (cp === 0xA0) t += ' ';
+      else t += ch;
+    }
+    t = t.normalize('NFC').replace(MARK_RUN, run => {
+      const out = [];
+      for (const ch of Array.from(run).sort((a, b) => rank(a) - rank(b))) if (!out.length || out[out.length - 1] !== ch) out.push(ch);
+      return out.join('');
+    });
+    t = t.replace(/([่-๋]?)ํ([่-๋]?)า/g, (m, a, b) => a + b + 'ำ').replace(/เเ/g, 'แ').replace(/ำำ/g, 'ำ');
+    return t.replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/[ \t\f\v]+/g, ' ').trim()).join('\n').trim();
+  }
+  function rank(c) { return VOWEL_MARKS.includes(c) ? 0 : TONE_MARKS.includes(c) ? 1 : 2; }
+  function fixScripts(text) {
+    return text.replace(/(?<![A-Za-z])[Ww](?=\.?[ก-ฮเ-ไ])/g, 'พ').replace(/(?<=[๐-๙])[Oo0]|[Oo0](?=[๐-๙])/g, '๐');
+  }
+  const DECIMAL_COMMA = /(?<![0-9๐-๙.,])([0-9๐-๙]{1,3}(?:,[0-9๐-๙]{3})*),([0-9๐-๙]{2})(?![0-9๐-๙.,])/g;
+  function finish(text) {
+    let t = fixScripts(canonical(text));
+    if (CFG.decimalComma) t = t.replace(DECIMAL_COMMA, '$1.$2');
+    return t;
+  }
+  const isThai = ch => ch >= '฀' && ch <= '๿', isCons = ch => ch >= 'ก' && ch <= 'ฮ';
+  const MARKS = new Set('ัิีึืฺุู็่้๊๋์ํ๎');
+  const LEADING = new Set('เแโใไ');
+  function invalidShare(text) {
+    let thai = 0, bad = 0;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (!isThai(ch)) continue;
+      thai++;
+      const prev = i ? text[i - 1] : ' ';
+      if (MARKS.has(ch) && !(isCons(prev) || (MARKS.has(prev) && i >= 2 && isCons(text[i - 2])))) bad++;
+      else if (LEADING.has(ch) && !(i + 1 < text.length && isCons(text[i + 1]))) bad++;
+    }
+    return thai ? bad / thai : 0;
+  }
+  function dropReason(text, conf, hratio) {
+    const rc = CFG.rec;
+    if (!text) return 'empty';
+    if (conf < rc.dropBelow) return 'low_confidence';
+    const bare = text.replace(/ /g, '');
+    let short = rc.minChars;
+    const cls = rc.minCharsLatin ? /^[0-9๐-๙A-Za-z]+$/ : /^[0-9๐-๙]+$/;
+    if (bare && cls.test(bare) && hratio >= rc.minCharsDigitsHeight) short = rc.minCharsDigits;
+    if (Array.from(bare).length < short) return 'too_short';
+    if (conf < rc.junkBelow && invalidShare(text) > rc.junkInvalid) return 'invalid_thai';
+    return null;
+  }
+  // _fragments: tiny pieces (stacked marks, tails) of a neighbouring line.
+  function fragments(boxes, rec) {
+    const out = new Set();
+    if (boxes.length < 3) return out;
+    const hs = boxes.map(b => dist(b[0], b[3])), hmed = lineHeight(boxes);
+    const ext = boxes.map(b => [Math.min(...b.map(p => p[0])), Math.max(...b.map(p => p[0])), Math.min(...b.map(p => p[1])), Math.max(...b.map(p => p[1]))]);
+    boxes.forEach((b, i) => {
+      if (hs[i] >= 0.35 * hmed || rec[i].text.replace(/ /g, '').length > 3) return;
+      const [x0, x1, y0, y1] = ext[i];
+      for (let j = 0; j < boxes.length; j++) {
+        if (j === i || hs[j] < 0.6 * hmed) continue;
+        const e = ext[j];
+        if (e[0] <= x1 && x0 <= e[1] && Math.min(Math.abs(y0 - e[3]), Math.abs(e[2] - y1)) <= 0.5 * hmed) { out.add(i); break; }
+      }
+    });
+    return out;
+  }
+  // Rows top to bottom (by vertical overlap, in the deskewed frame), each left to right.
+  function readingOrder(boxes) {
+    if (!boxes.length) return [];
+    const a = -pageSkew(boxes) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const ext = boxes.map(b => {
+      const p = b.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca]);
+      return [Math.min(...p.map(q => q[0])), Math.max(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[1]))];
+    });
+    const hmed = lineHeight(boxes), tol = 0.5 * hmed;
+    const cy = ext.map(e => (e[2] + e[3]) / 2), rx = ext.map(e => (e[0] + e[1]) / 2), hs = boxes.map(b => Math.max(dist(b[0], b[3]), 1));
+    const all = boxes.map((b, i) => i);
+    let full = all.filter(i => hs[i] >= 0.6 * hmed);
+    if (!full.length) full = all;
+    const fullSet = new Set(full), small = all.filter(i => !fullSet.has(i)), rows = [];
+    for (const i of full.slice().sort((p, q) => cy[p] - cy[q])) {
+      const last = rows[rows.length - 1];
+      if (last && Math.abs(cy[i] - last.reduce((s, j) => s + cy[j], 0) / last.length) <= tol) last.push(i);
+      else rows.push([i]);
+    }
+    const centre = rows.map(r => r.reduce((s, j) => s + cy[j], 0) / r.length);
+    for (const i of small) {
+      let best = -1, bd = Infinity;
+      centre.forEach((c, r) => { const d = Math.abs(cy[i] - c); if (d < bd) { bd = d; best = r; } });
+      if (best >= 0 && bd <= tol + 0.5 * hs[i]) rows[best].push(i);
+      else { rows.push([i]); centre.push(cy[i]); }
+    }
+    return rows.map((r, k) => k).sort((p, q) => centre[p] - centre[q]).map(k => rows[k].sort((p, q) => rx[p] - rx[q]));
+  }
+  // Word boxes along a line from the CTC character places (split at spaces).
+  function words(rec, box, text, conf) {
+    const whole = () => [{ text, conf, box }];
+    if (!rec.chars || !rec.chars.length) return whole();
+    const groups = [];
+    let cur = null;
+    for (const c of rec.chars) {
+      if (c[0] === ' ') { cur = null; continue; }
+      if (!cur) { cur = { s: '', x0: c[1], x1: c[2], p: [] }; groups.push(cur); }
+      cur.s += c[0]; cur.x1 = c[2]; cur.p.push(c[3]);
+    }
+    if (!groups.length) return whole();
+    const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    return groups.map(g => {
+      const t = finish(g.s);
+      return { text: t, conf: g.p.reduce((s, v) => s + v, 0) / g.p.length,
+               box: [lerp(box[0], box[1], g.x0), lerp(box[0], box[1], g.x1), lerp(box[3], box[2], g.x1), lerp(box[3], box[2], g.x0)] };
+    }).filter(w => w.text);
+  }
+  // Tesseract-shaped TSV (level 5 = word) so the table tools can use OpenThai results.
+  function toTsv(lines) {
+    const rows = ['level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext'];
+    const perRow = new Map();
+    lines.forEach(l => l.words.forEach(w => {
+      const wi = perRow.get(l.row) || 0; perRow.set(l.row, wi + 1);
+      const xs = w.box.map(p => p[0]), ys = w.box.map(p => p[1]);
+      const left = Math.floor(Math.min(...xs)), top = Math.floor(Math.min(...ys));
+      const width = Math.max(1, Math.ceil(Math.max(...xs)) - left), height = Math.max(1, Math.ceil(Math.max(...ys)) - top);
+      rows.push(['5', 1, 1, 1, l.row + 1, wi + 1, left, top, width, height, (w.conf * 100).toFixed(2), w.text.replace(/[\t\r\n]+/g, ' ')].join('\t'));
+    }));
+    return rows.join('\n');
+  }
+
+  // ---------- page ----------
+  async function readPage(sourceCanvas, opts) {
+    opts = opts || {};
+    const isCancelled = opts.isCancelled || (() => false);
+    await load(opts.onStatus);
+    let canvas = sourceCanvas;
+    if (opts.onStatus) opts.onStatus('OpenThai กำลังหาบรรทัดข้อความ', 0.1);
+    let boxes = await detect(canvas);
+    let skew = pageSkew(boxes);
+    if (Math.abs(skew) >= CFG.deskewAbove) {
+      canvas = rotateCanvas(canvas, skew);
+      boxes = await detect(canvas);
+    } else skew = 0;
+    if (isCancelled()) throw new Error('__OCR_CANCELLED__');
+    const page = { width: canvas.width, height: canvas.height, gray: toGray(canvasPixels(canvas), canvas.width * canvas.height) };
+    if (!boxes.length && page.height <= 200 && page.width >= 1.5 * page.height)
+      boxes = [[[0, 0], [page.width - 1, 0], [page.width - 1, page.height - 1], [0, page.height - 1]]];
+    if (opts.onStatus) opts.onStatus(`OpenThai กำลังอ่าน ${boxes.length} บรรทัด`, 0.35);
+    // _page: pieces of a split line replace it only if they all read well and keep >= 90% of its characters.
+    const groups = boxes.map(b => splitOne(page, b));
+    const changed = groups.map((g, i) => g.length > 1 || g[0] !== boxes[i]);
+    const pieces = [].concat(...groups), whole = boxes.filter((b, i) => changed[i]);
+    const res = await readBoxes(page, pieces.concat(whole), isCancelled);
+    const final = [], rec = [];
+    let k = 0, e = pieces.length;
+    groups.forEach((g, i) => {
+      const r = res.slice(k, k + g.length);
+      k += g.length;
+      if (changed[i]) {
+        const alt = res[e++];
+        const n = r.reduce((s, x) => s + x.text.replace(/ /g, '').length, 0);
+        if (Math.min(...r.map(x => x.conf)) < CFG.rec.dropBelow || n < 0.9 * alt.text.replace(/ /g, '').length) {
+          final.push(boxes[i]); rec.push(alt); return;
+        }
+      }
+      final.push(...g); rec.push(...r);
+    });
+    const frag = fragments(final, rec);
+    await ninePass(page, final, rec, frag);
+    const rows = readingOrder(final), hmed = final.length ? lineHeight(final) : 1;
+    const lines = [], rowTexts = [], dropped = [];
+    rows.forEach((r, ri) => {
+      const parts = [];
+      for (const i of r) {
+        if (frag.has(i)) continue;
+        const text = finish(rec[i].text), conf = rec[i].conf;
+        const reason = dropReason(text, conf, dist(final[i][0], final[i][3]) / hmed);
+        if (reason) { dropped.push({ text, confidence: conf, reason }); continue; }
+        parts.push(text);
+        lines.push({ text, confidence: conf, row: ri, box: final[i], words: words(rec[i], final[i], text, conf) });
+      }
+      if (parts.length) rowTexts.push(parts.join(' '));
+    });
+    return { text: rowTexts.join('\n'), lines, dropped, skew, canvas, tsv: toTsv(lines) };
+  }
+
+  return { load, readPage, isLoaded: () => !!models, version: VERSION, canonical };
+})();
+</script>
 <script>
 (function() {
 if (typeof PDFLib === 'undefined' || typeof pdfjsLib === 'undefined') {
@@ -3307,6 +4003,8 @@ const ocrDropZone = document.getElementById('ocr-dropZone');
 const ocrFileInput = document.getElementById('ocr-fileInput');
 const ocrWorkspace = document.getElementById('ocr-workspace');
 const ocrPreviewGrid = document.getElementById('ocr-previewGrid');
+const ocrEngine = document.getElementById('ocr-engine');
+const ocrEngineHint = document.getElementById('ocr-engineHint');
 const ocrLanguage = document.getElementById('ocr-language');
 const ocrContentMode = document.getElementById('ocr-contentMode');
 const ocrTableDetection = document.getElementById('ocr-tableDetection');
@@ -3348,19 +4046,22 @@ if (label) ocrProgressLabel.textContent = label;
 function ocrUpdateUI() {
 const selectedCount = ocrState.selectedPages.size;
 const hasFile = !!ocrState.file;
-ocrRunBtn.disabled = !hasFile || !selectedCount || ocrState.running || typeof Tesseract === 'undefined';
+const useOpenThai = ocrEngine.value === 'openthai';
+ocrRunBtn.disabled = !hasFile || !selectedCount || ocrState.running || (!useOpenThai && typeof Tesseract === 'undefined');
+ocrEngine.disabled = ocrState.running;
+ocrEngineHint.style.display = useOpenThai ? '' : 'none';
 ocrCancelBtn.disabled = !ocrState.running;
 ocrSelectAllBtn.disabled = !hasFile || ocrState.running;
 ocrSelectNoneBtn.disabled = !hasFile || ocrState.running;
-ocrLanguage.disabled = ocrState.running;
+ocrLanguage.disabled = ocrState.running || useOpenThai;
 ocrContentMode.disabled = ocrState.running;
 ocrTableDetection.disabled = ocrState.running || ocrContentMode.value === 'text' || ocrContentMode.value === 'table-nolines';
 ocrResolution.disabled = ocrState.running;
-ocrPsm.disabled = ocrState.running;
-ocrPreprocess.disabled = ocrState.running;
-ocrThaiCleanup.disabled = ocrState.running;
-ocrModel.disabled = ocrState.running;
-ocrPreserveSpaces.disabled = ocrState.running;
+ocrPsm.disabled = ocrState.running || useOpenThai;
+ocrPreprocess.disabled = ocrState.running || useOpenThai;
+ocrThaiCleanup.disabled = ocrState.running || useOpenThai;
+ocrModel.disabled = ocrState.running || useOpenThai;
+ocrPreserveSpaces.disabled = ocrState.running || useOpenThai;
 const tableCount = Array.from(ocrState.tableResults.values()).filter(Boolean).length;
 ocrDownloadCsvBtn.disabled = ocrState.running || !tableCount;
 ocrDownloadExcelBtn.disabled = ocrState.running || !tableCount || typeof XLSX === 'undefined';
@@ -3508,7 +4209,7 @@ return threshold;
 }
 function ocrPreprocessCanvas(canvas) {
 const mode = ocrPreprocess.value;
-if (mode === 'none') return canvas;
+if (mode === 'none' || ocrEngine.value === 'openthai') return canvas; // OpenThai flattens each line crop itself
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
 const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
 const data = image.data;
@@ -4103,10 +4804,12 @@ ocrContentMode.addEventListener('change', () => { ocrUpdateUI(); savePrefs({ ocr
 ocrTableDetection.addEventListener('change', ocrUpdateUI);
 ocrLanguage.addEventListener('change', () => savePrefs({ ocrLanguage: ocrLanguage.value }));
 ocrResolution.addEventListener('change', () => savePrefs({ ocrResolution: ocrResolution.value }));
+ocrEngine.addEventListener('change', () => { ocrUpdateUI(); savePrefs({ ocrEngine: ocrEngine.value }); });
 
 ocrRunBtn.addEventListener('click', async () => {
 if (!ocrState.file || !ocrState.selectedPages.size || ocrState.running) return;
-if (typeof Tesseract === 'undefined') {
+const useOpenThai = ocrEngine.value === 'openthai';
+if (!useOpenThai && typeof Tesseract === 'undefined') {
 ocrStatus.textContent = '❌ ไม่สามารถโหลด Tesseract.js ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต';
 return;
 }
@@ -4125,8 +4828,32 @@ ocrSetProgress(0, 'กำลังเตรียม OCR...');
 ocrStatus.textContent = `กำลัง OCR ${pages.length} หน้า...`;
 ocrUpdateUI();
 try {
-const langs = ocrLanguageList();
 let activePageNumber = 1;
+if (useOpenThai) {
+await OpenThaiOCR.load((msg, frac) => ocrSetProgress(Math.min(99, (frac || 0) * 100), msg));
+for (let i = 0; i < pages.length; i++) {
+if (ocrState.cancelRequested) throw new Error('__OCR_CANCELLED__');
+const pageIndex = pages[i];
+const base = (i / pages.length) * 100, span = 100 / pages.length;
+ocrStatus.textContent = `กำลัง OCR หน้า ${i + 1}/${pages.length} ด้วย OpenThai 2.2...`;
+ocrSetProgress(base, `เตรียมหน้า ${i + 1}/${pages.length}`);
+let pageCanvas = ocrIsPdf(ocrState.file) ? await ocrRenderPdfPageForRecognition(pageIndex) : await ocrRenderImageForRecognition();
+if (ocrState.cancelRequested) throw new Error('__OCR_CANCELLED__');
+const result = await OpenThaiOCR.readPage(pageCanvas, {
+isCancelled: () => ocrState.cancelRequested,
+onStatus: (msg, frac) => ocrSetProgress(base + span * (frac || 0), `หน้า ${i + 1}/${pages.length} • ${msg}`)
+});
+ocrState.results.set(pageIndex, result.text);
+if (ocrContentMode.value !== 'text') {
+const tableResult = ocrExtractTable(result.tsv, result.canvas);
+if (tableResult) ocrState.tableResults.set(pageIndex, tableResult);
+}
+ocrSetProgress(base + span, `เสร็จหน้า ${i + 1}/${pages.length}`);
+if (result.canvas !== pageCanvas) { result.canvas.width = 1; result.canvas.height = 1; }
+pageCanvas.width = 1; pageCanvas.height = 1;
+}
+} else {
+const langs = ocrLanguageList();
 const workerOptions = { logger: m => ocrLogger(m, activePageNumber, pages.length), errorHandler: err => console.error('Tesseract worker:', err) };
 if (ocrModel.value === 'best') {
 workerOptions.langPath = 'https://cdn.jsdelivr.net/gh/tesseract-ocr/tessdata_best@main';
@@ -4161,6 +4888,7 @@ if (tableResult) ocrState.tableResults.set(pageIndex, tableResult);
 ocrSetProgress(((i + 1) / pages.length) * 100, `เสร็จหน้า ${i + 1}/${pages.length}`);
 if (tempCanvas) { tempCanvas.width = 1; tempCanvas.height = 1; }
 }
+}
 const output = ocrBuildOutput(pages);
 ocrOutput.value = output;
 ocrAiUpdateUI();
@@ -4170,7 +4898,7 @@ ocrSetProgress(100, `OCR เสร็จแล้ว ${pages.length} หน้�
 const chars = output.replace(/\s/g, '').length;
 const tableCount = Array.from(ocrState.tableResults.values()).filter(Boolean).length;
 const tableInfo = tableCount ? ` • พบตาราง ${tableCount} หน้า` : '';
-ocrStatus.textContent = `✅ OCR สำเร็จ ${pages.length} หน้า • อ่านได้ประมาณ ${chars.toLocaleString()} ตัวอักษร${tableInfo}`;
+ocrStatus.textContent = `✅ OCR สำเร็จ ${pages.length} หน้า${useOpenThai ? ' (OpenThai 2.2)' : ''} • อ่านได้ประมาณ ${chars.toLocaleString()} ตัวอักษร${tableInfo}`;
 showToast('OCR สำเร็จ', 'success');
 } catch (err) {
 if (ocrState.cancelRequested || (err && err.message === '__OCR_CANCELLED__')) {
@@ -5200,6 +5928,13 @@ const I18N_EN = {
 "Best Accuracy — โหลดช้ากว่า": "Best Accuracy — Slower loading",
 "ช่องว่างจาก Tesseract": "Tesseract spacing", "ปกติ": "Normal", "รักษาช่องว่างเดิม": "Preserve original spacing",
 "OCR ตาราง:": "Table OCR:",
+"อ่านข้อความจาก PDF สแกนหรือรูปภาพด้วย OpenThai 2.2 OCR หรือ Tesseract.js รองรับภาษาไทยและอังกฤษ ประมวลผลในเบราว์เซอร์ ไม่ส่งไฟล์ออกไปภายนอก": "Read text from scanned PDFs or images with OpenThai 2.2 OCR or Tesseract.js. Supports Thai and English. Runs in your browser; files are not uploaded.",
+"เอนจิน OCR": "OCR engine",
+"OpenThai 2.2 OCR — แม่นยำภาษาไทย (แนะนำ)": "OpenThai 2.2 OCR — accurate Thai (recommended)",
+"Tesseract.js — รองรับตัวเลือกขั้นสูง": "Tesseract.js — advanced options",
+"โมเดล OCR ภาษาไทย + อังกฤษ ขนาดประมาณ 8 MB จาก iApp / OpenThai (Apache-2.0) ทำงานบน CPU ในเบราว์เซอร์ ครั้งแรกจะดาวน์โหลดโมเดลและเก็บไว้ในเครื่อง ระบบจะหาบรรทัด แก้หน้าเอียง และปรับภาพเองโดยอัตโนมัติ จึงไม่ใช้ตัวเลือก ภาษา / รูปแบบหน้าเอกสาร / ปรับภาพ / แก้ช่องว่าง / โมเดล ของ Tesseract • เหมาะกับเอกสารพิมพ์ ไม่รองรับลายมือ": "A Thai + English OCR model of about 8 MB from iApp / OpenThai (Apache-2.0), running on the CPU in your browser. The model is downloaded once and kept on this device. It finds lines, straightens skewed pages and adjusts the image by itself, so the Tesseract options (language, page layout, preprocessing, spacing, model) are not used • For printed documents; handwriting is not supported",
+"แนะนำสำหรับเอกสารพิมพ์ภาษาไทย ใช้ความละเอียด 3× หรือ 4× ได้ทันที ครั้งแรกจะดาวน์โหลดโมเดลประมาณ 8 MB (ตรวจ SHA-256 ก่อนใช้) และใช้จากแคชในครั้งต่อไป • ยังไม่หมุนหน้ากลับหัว/แนวตั้งอัตโนมัติ และอ่านเอกสารหลายคอลัมน์ทีละแถว": "Recommended for printed Thai documents; 3× or 4× resolution works well. The first run downloads about 8 MB of model files (SHA-256 checked) and later runs use the cached copy • Upside-down/sideways pages are not rotated automatically, and multi-column pages are read row by row",
+"Tesseract — สำหรับเอกสารภาษาไทย:": "Tesseract — for Thai documents:",
 "ระบบจะใช้ TSV Bounding Box เพื่อจัดคำเป็นแถว/คอลัมน์ และตรวจเส้นตารางจากภาพเมื่อมีเส้นชัดเจน หากไม่พบเส้นจะใช้ตำแหน่งข้อความแทนโดยอัตโนมัติ": "The system uses TSV bounding boxes to arrange words into rows/columns and detects grid lines when visible. If no lines are found, it automatically falls back to text positions",
 "เลือกทุกหน้า": "Select all pages", "ไม่เลือก": "Select none", "0 หน้า": "0 pages",
 "⌕ เริ่ม OCR": "⌕ Start OCR", "ยกเลิก": "Cancel", "พร้อมทำงาน": "Ready",
@@ -5698,6 +6433,7 @@ const radio = document.querySelector(`input[name="compress-mode"][value="${p.com
 if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
 }
 if (p.ocrLanguage) ocrLanguage.value = p.ocrLanguage;
+if (p.ocrEngine === 'openthai' || p.ocrEngine === 'tesseract') { ocrEngine.value = p.ocrEngine; ocrUpdateUI(); }
 if (p.ocrResolution) ocrResolution.value = p.ocrResolution;
 if (p.ocrContentMode) ocrContentMode.value = p.ocrContentMode;
 if (p.lastTab && ['merge','split','jpeg','ocr','scan','compress','rotate','signature'].includes(p.lastTab)) switchTab(p.lastTab);
