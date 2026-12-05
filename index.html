@@ -3076,9 +3076,13 @@ mergeGlobalSelectionToolbar.hidden = totalFiles === 0;
 if (totalFiles === 0) mergeGlobalSelectionSummary.textContent = '';
 else if (!allFilesReady) mergeGlobalSelectionSummary.textContent = 'กำลังโหลดข้อมูลหน้าของทุกไฟล์...';
 else mergeGlobalSelectionSummary.textContent = `มีผลกับทุกไฟล์ ${totalFiles} ไฟล์`;
-mergeMergeBtn.disabled = totalFiles < 2 || totalPages === 0;
-if (totalFiles === 0) mergeStatus.textContent = 'เลือกไฟล์ PDF อย่างน้อย 2 ไฟล์';
+const loadedCount = mergeState.files.filter(f => mergeState.pageCounts.has(f)).length;
+// Pages of a file are only known once it has loaded: merging earlier would silently skip it.
+mergeMergeBtn.disabled = mergeState.busy || totalFiles < 2 || !allFilesReady || totalPages === 0;
+if (mergeState.busy) { /* keep the progress text of the running merge */ }
+else if (totalFiles === 0) mergeStatus.textContent = 'เลือกไฟล์ PDF อย่างน้อย 2 ไฟล์';
 else if (totalFiles < 2) mergeStatus.textContent = 'เลือกไฟล์เพิ่มอีกอย่างน้อย 1 ไฟล์';
+else if (!allFilesReady) mergeStatus.textContent = `กำลังโหลดไฟล์ ${loadedCount}/${totalFiles}...`;
 else if (totalPages === 0) mergeStatus.textContent = 'กรุณาเลือกอย่างน้อย 1 หน้า';
 else mergeStatus.textContent = `พร้อมรวมไฟล์ ${totalFiles} ไฟล์ รวม ${totalPages} หน้า`;
 mergeBulkPanel.hidden = totalFiles === 0;
@@ -3341,17 +3345,20 @@ showToast('ล้างรายการเรียบร้อย', 'info');
 });
 
 mergeMergeBtn.addEventListener('click', async () => {
-const totalPages = mergeState.files.reduce((sum, file) => {
+if (mergeState.busy || !mergeState.files.every(f => mergeState.pageCounts.has(f))) return;
+const mergeFiles = mergeState.files.slice();
+const totalPages = mergeFiles.reduce((sum, file) => {
 const sel = mergeState.selectedPages.get(file) || [];
 return sum + sel.filter(Boolean).length;
 }, 0);
-if (totalPages === 0 || mergeState.files.length < 2) return;
+if (totalPages === 0 || mergeFiles.length < 2) return;
+mergeState.busy = true;
 mergeMergeBtn.disabled = true;
 mergeStatus.textContent = 'กำลังรวมไฟล์...';
 try {
 if (mergeState.lastDownloadUrl) { URL.revokeObjectURL(mergeState.lastDownloadUrl); mergeState.lastDownloadUrl = null; }
 const mergedPdf = await PDFLib.PDFDocument.create();
-for (const file of mergeState.files) {
+for (const file of mergeFiles) {
 const sel = mergeState.selectedPages.get(file) || [];
 const rot = mergeState.rotations.get(file) || [];
 const pageIndices = [];
@@ -3403,21 +3410,22 @@ mergeDownloadLink.href = url;
 mergeDownloadLink.download = mergeCompressEnabled.checked ? 'merged-compressed.pdf' : 'merged.pdf';
 mergeDownloadLink.style.display = 'block';
 mergeStatus.textContent = mergeCompressEnabled.checked
-? `✅ รวมและบีบอัดสำเร็จ: ${mergeState.files.length} ไฟล์, ${totalPages} หน้า${compressionSummary}${dedupeSummary}`
-: `✅ รวมไฟล์สำเร็จ: ${mergeState.files.length} ไฟล์, ${totalPages} หน้า${dedupeSummary}`;
+? `✅ รวมและบีบอัดสำเร็จ: ${mergeFiles.length} ไฟล์, ${totalPages} หน้า${compressionSummary}${dedupeSummary}`
+: `✅ รวมไฟล์สำเร็จ: ${mergeFiles.length} ไฟล์, ${totalPages} หน้า${dedupeSummary}`;
 showToast('รวม PDF สำเร็จ', 'success');
 } catch (error) {
 console.error(error);
 mergeStatus.textContent = '❌ เกิดข้อผิดพลาด: ' + error.message;
 showToast('รวม PDF ไม่สำเร็จ', 'error');
 } finally {
+mergeState.busy = false;
 const totalFiles = mergeState.files.length;
 let totalSelectedPages = 0;
 mergeState.files.forEach(f => {
 const sel = mergeState.selectedPages.get(f) || [];
 totalSelectedPages += sel.filter(Boolean).length;
 });
-mergeMergeBtn.disabled = totalFiles < 2 || totalSelectedPages === 0;
+mergeMergeBtn.disabled = totalFiles < 2 || totalSelectedPages === 0 || !mergeState.files.every(f => mergeState.pageCounts.has(f));
 mergeFileCount.textContent = totalFiles ? `(${totalFiles} ไฟล์, ${totalSelectedPages} หน้า)` : '';
 }
 });
@@ -6956,6 +6964,7 @@ if ((m = value.match(/^(.+) • ลบรูปและฟอนต์ที่
 if ((m = value.match(/^\((\d+) ไฟล์, (\d+) หน้า\)$/))) return `(${m[1]} files, ${m[2]} pages)`;
 if ((m = value.match(/^พร้อมรวมไฟล์ (\d+) ไฟล์ รวม (\d+) หน้า$/))) return `Ready to merge ${m[1]} files, ${m[2]} pages`;
 if ((m = value.match(/^กำลังประมวลผล: (.+) \((\d+) หน้า\)$/))) return `Processing: ${m[1]} (${m[2]} pages)`;
+if ((m = value.match(/^กำลังโหลดไฟล์ (\d+)\/(\d+)\.\.\.$/))) return `Loading files ${m[1]}/${m[2]}...`;
 if ((m = value.match(/^✅ รวมไฟล์สำเร็จ: (\d+) ไฟล์, (\d+) หน้า$/))) return `✅ Merge complete: ${m[1]} files, ${m[2]} pages`;
 if ((m = value.match(/^รวมไฟล์แล้ว — กำลังบีบอัดโครงสร้างไฟล์\.\.\.$/))) return 'Merged — compressing file structure...';
 if ((m = value.match(/^รวมไฟล์แล้ว — กำลังบีบอัดรูปภาพ หน้า (\d+)\/(\d+) — (.+) \((\d+) DPI, JPEG (\d+)%\)\.\.\.$/))) return `Merged — compressing image page ${m[1]}/${m[2]} — ${i18nExact(m[3])} (${m[4]} DPI, JPEG ${m[5]}%)...`;
