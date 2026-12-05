@@ -485,6 +485,38 @@ transition: background .15s ease, border-color .15s ease, color .15s ease;
 .split-page-choice:hover { border-color: #b9d0ee; background: #f8fbff; }
 .split-page-choice.is-selected { border-color: #93c5fd; background: var(--primary-soft); color: #1d4ed8; }
 .split-page-choice input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+.split-quick { display: grid; grid-template-columns: minmax(0, 2fr) minmax(200px, 1fr); gap: 10px 14px; padding: 13px 15px 0; }
+.split-quick-item { display: grid; gap: 5px; min-width: 0; }
+.split-quick-item label { color: #475467; font-size: 12px; font-weight: 750; }
+.split-quick-row { display: flex; gap: 8px; }
+.split-quick-row input { flex: 1 1 auto; min-width: 0; }
+.split-quick-msg { grid-column: 1 / -1; }
+.split-quick-msg:empty { display: none; }
+.split-helper code, .split-coverage code { padding: 1px 5px; border-radius: 5px; background: rgba(37,99,235,.08); font-size: 11px; }
+.split-coverage { margin: 8px 15px 0; padding: 8px 11px; border: 1px dashed #d0d9e6; border-radius: 10px; color: #667085; font-size: 12px; }
+.split-coverage:empty { display: none; }
+.split-coverage.is-complete { border-style: solid; border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
+.split-remove-btn { flex: 0 0 auto; width: 30px; height: 30px; border: 1px solid #e4e7ec; border-radius: 8px; background: #fff; color: #98a2b3; cursor: pointer; font-size: 13px; }
+.split-remove-btn:hover { border-color: #fecaca; background: #fef2f2; color: #dc2626; }
+.split-range-row { display: flex; align-items: center; gap: 10px; }
+.split-range-label { flex: 0 0 auto; color: #344054; font-size: 13px; font-weight: 800; }
+.split-range-input { flex: 1 1 auto; min-width: 0; font-size: 15px !important; font-weight: 650; letter-spacing: .01em; }
+.split-range-input.is-invalid { border-color: #f87171 !important; box-shadow: 0 0 0 3px rgba(248,113,113,.15) !important; }
+.split-range-msg { min-height: 18px; margin: 5px 0 2px; color: #15803d; font-size: 12px; font-weight: 650; }
+.split-range-msg.is-error { color: #dc2626; }
+.split-quick-chips { margin-top: 4px; }
+.split-page-picker { margin-top: 8px; border-top: 1px solid #eef2f6; padding-top: 8px; }
+.split-page-picker summary { cursor: pointer; color: #475467; font-size: 12px; font-weight: 750; padding: 3px 0; }
+.split-page-picker[open] summary { margin-bottom: 8px; }
+.split-picker-hint { color: #98a2b3; font-weight: 600; }
+.page-item.split-page-used { outline: 2px solid rgba(37,99,235,.35); outline-offset: -2px; }
+.split-page-badge { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 2px 6px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 10px; font-weight: 800; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+html[data-theme="dark"] .split-coverage { border-color: #2c3a55; color: #9aa6bd; }
+html[data-theme="dark"] .split-coverage.is-complete { background: #10261a; border-color: #1f5135; color: #6ee7a0; }
+html[data-theme="dark"] .split-remove-btn { background: #131b2c; border-color: #2c3a55; color: #7d8aa3; }
+html[data-theme="dark"] .split-range-label, html[data-theme="dark"] .split-quick-item label, html[data-theme="dark"] .split-page-picker summary { color: #c4cee0; }
+html[data-theme="dark"] .split-page-picker { border-color: #232f47; }
+@media (max-width: 760px) { .split-quick { grid-template-columns: 1fr; } .split-range-row { flex-wrap: wrap; } .split-range-input { flex-basis: 100%; } }
 .split-result-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
 .split-result-list .result-item { text-align: left; }
 .split-result-pages { margin-top: 5px; color: #667085; font-size: 11px; line-height: 1.45; word-break: break-word; }
@@ -1275,19 +1307,38 @@ input, select, textarea { font-size: 16px; }
 <div class="split-plan-head">
 <div>
 <div class="split-plan-title">กำหนดไฟล์ปลายทาง</div>
-<div class="split-plan-subtitle">แต่ละไฟล์เลือกหน้าได้เอง และหน้าเดียวกันสามารถเลือกซ้ำในหลายไฟล์ได้</div>
+<div class="split-plan-subtitle">พิมพ์ช่วงหน้าให้แต่ละไฟล์ เช่น 1-20 หรือ 1-5, 8, 10-12 • หน้าเดียวกันใช้ซ้ำในหลายไฟล์ได้</div>
 </div>
 <div class="split-count-control">
 <label for="split-outputCount">จำนวนไฟล์</label>
-<input id="split-outputCount" type="number" min="1" max="20" step="1" value="2" inputmode="numeric">
+<input id="split-outputCount" type="number" min="1" max="100" step="1" value="2" inputmode="numeric">
 <button id="split-applyCountBtn" class="btn btn-secondary" type="button">อัปเดต</button>
 </div>
 </div>
+<div class="split-quick">
+<div class="split-quick-item split-quick-wide">
+<label for="split-rangesInput">สร้างหลายไฟล์จากช่วงหน้าในครั้งเดียว</label>
+<div class="split-quick-row">
+<input id="split-rangesInput" type="text" autocomplete="off" spellcheck="false" placeholder="เช่น 1-20; 21-40; 41-  (คั่นแต่ละไฟล์ด้วย ;)">
+<button id="split-applyRangesBtn" class="btn btn-primary" type="button">สร้างตามช่วง</button>
+</div>
+</div>
+<div class="split-quick-item">
+<label for="split-everyN">แบ่งทุก ๆ กี่หน้า</label>
+<div class="split-quick-row">
+<input id="split-everyN" type="number" min="1" step="1" value="10" inputmode="numeric">
+<button id="split-everyNBtn" class="btn btn-secondary" type="button">แบ่ง</button>
+</div>
+</div>
+<div id="split-rangesMsg" class="split-range-msg split-quick-msg" aria-live="polite"></div>
+</div>
 <div class="split-plan-actions">
+<button id="split-addOutputBtn" class="btn btn-secondary" type="button">＋ เพิ่มไฟล์</button>
 <button id="split-autoDistributeBtn" class="btn btn-secondary" type="button">แบ่งหน้าอัตโนมัติเท่า ๆ กัน</button>
 <button id="split-clearSelectionsBtn" class="btn btn-secondary" type="button">ล้างการเลือกทุกไฟล์</button>
 </div>
-<div class="split-helper">เลือกหน้าในแต่ละ Output File ให้ครบทุกไฟล์ก่อนสร้าง PDF ไม่จำเป็นต้องใช้ทุกหน้าจากต้นฉบับ</div>
+<div class="split-helper"><strong>รูปแบบช่วงหน้า:</strong> <code>1-20</code> ช่วงหน้า • <code>1-5, 8, 10-12</code> หลายช่วง • <code>10-</code> ถึงหน้าสุดท้าย • <code>-5</code> หน้า 1–5 • <code>คี่</code> / <code>คู่</code> / <code>ทั้งหมด</code> • พิมพ์เลขไทยได้</div>
+<div id="split-coverage" class="split-coverage" aria-live="polite"></div>
 <div id="split-outputGroups" class="split-output-groups"></div>
 </section>
 <div class="toolbar">
@@ -3387,13 +3438,65 @@ const splitApplyCountBtn = document.getElementById('split-applyCountBtn');
 const splitAutoDistributeBtn = document.getElementById('split-autoDistributeBtn');
 const splitClearSelectionsBtn = document.getElementById('split-clearSelectionsBtn');
 const splitOutputGroups = document.getElementById('split-outputGroups');
+const splitRangesInput = document.getElementById('split-rangesInput');
+const splitApplyRangesBtn = document.getElementById('split-applyRangesBtn');
+const splitRangesMsg = document.getElementById('split-rangesMsg');
+const splitEveryNInput = document.getElementById('split-everyN');
+const splitEveryNBtn = document.getElementById('split-everyNBtn');
+const splitAddOutputBtn = document.getElementById('split-addOutputBtn');
+const splitCoverage = document.getElementById('split-coverage');
 
 function splitReleaseDownloadUrls() { splitState.downloadUrls.forEach(url => URL.revokeObjectURL(url)); splitState.downloadUrls = []; }
 function escapeAttr(value) { return escapeHtml(String(value ?? '')).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function splitCreateEmptyGroup(index) { return { name: `split-${index + 1}.pdf`, selectedPages: Array(splitState.pageCount).fill(false) }; }
+// ---- page ranges: "1-20", "1-5, 8, 10-12", "10-" (to the end), "-5", "คี่"/"odd", "คู่"/"even", "ทั้งหมด"/"all", "end" ----
+const SPLIT_MAX_OUTPUTS = 100;
+function splitParseRanges(text, pageCount) {
+const pages = new Set(), errors = [];
+let src = String(text || '').replace(/[๐-๙]/g, d => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(d)))
+.replace(/[–—−~]/g, '-').replace(/\s*(ถึง|to)\s*/gi, '-').replace(/\b(end|last)\b|สุดท้าย/gi, String(pageCount));
+const tokens = src.split(/[,،、;\s]+/).filter(Boolean);
+const add = (a, b) => {
+if (a > b) [a, b] = [b, a];
+if (a < 1) { errors.push(`ไม่มีหน้า ${a}`); return; }
+if (b > pageCount) { errors.push(`หน้า ${b} เกินจำนวนหน้า (มี ${pageCount} หน้า)`); return; }
+for (let p = a; p <= b; p++) pages.add(p);
+};
+for (const tok of tokens) {
+const t = tok.toLowerCase();
+let m;
+if (t === 'all' || t === 'ทั้งหมด' || t === '*') add(1, pageCount);
+else if (t === 'odd' || t === 'คี่') { for (let p = 1; p <= pageCount; p += 2) pages.add(p); }
+else if (t === 'even' || t === 'คู่') { for (let p = 2; p <= pageCount; p += 2) pages.add(p); }
+else if ((m = /^(\d+)$/.exec(t))) add(+m[1], +m[1]);
+else if ((m = /^(\d+)-(\d+)$/.exec(t))) add(+m[1], +m[2]);
+else if ((m = /^(\d+)-$/.exec(t))) add(+m[1], pageCount);
+else if ((m = /^-(\d+)$/.exec(t))) add(1, +m[1]);
+else errors.push(`อ่านไม่ออก: "${tok}"`);
+}
+return { pages: Array.from(pages).sort((a, b) => a - b), errors };
+}
+// [1,2,3,5,7,8] -> "1-3, 5, 7-8"
+function splitFormatRanges(pageNumbers) {
+const out = [];
+for (let i = 0; i < pageNumbers.length;) {
+let j = i;
+while (j + 1 < pageNumbers.length && pageNumbers[j + 1] === pageNumbers[j] + 1) j++;
+out.push(j > i ? `${pageNumbers[i]}-${pageNumbers[j]}` : String(pageNumbers[i]));
+i = j + 1;
+}
+return out.join(', ');
+}
+function splitGroupPages(group) { const out = []; (group?.selectedPages || []).forEach((v, i) => { if (v) out.push(i + 1); }); return out; }
+function splitCreateEmptyGroup(index) { return { name: `split-${index + 1}.pdf`, selectedPages: Array(splitState.pageCount).fill(false), rangeText: '', rangeError: '', lastClicked: null }; }
+function splitSetGroupPages(group, pageNumbers) {
+group.selectedPages = Array(splitState.pageCount).fill(false);
+pageNumbers.forEach(p => { if (p >= 1 && p <= splitState.pageCount) group.selectedPages[p - 1] = true; });
+group.rangeText = splitFormatRanges(splitGroupPages(group));
+group.rangeError = '';
+}
 function splitSetOutputCount(rawCount) {
 if (!splitState.file) return;
-const count = Math.max(1, Math.min(20, parseInt(rawCount, 10) || 1));
+const count = Math.max(1, Math.min(SPLIT_MAX_OUTPUTS, parseInt(rawCount, 10) || 1));
 splitState.outputCount = count;
 splitOutputCountInput.value = String(count);
 const current = splitState.groups.slice(0, count);
@@ -3406,21 +3509,52 @@ splitState.groups = current;
 splitRenderOutputGroups();
 splitUpdateUI();
 }
+function splitReplaceGroups(pageLists) {
+splitState.groups = pageLists.map((pages, i) => { const g = splitCreateEmptyGroup(i); splitSetGroupPages(g, pages); return g; });
+splitState.outputCount = splitState.groups.length;
+splitOutputCountInput.value = String(splitState.outputCount);
+splitRenderOutputGroups();
+splitUpdateUI();
+}
 function splitGroupSelectedCount(group) { return (group?.selectedPages || []).filter(Boolean).length; }
+function splitUpdateCoverage() {
+if (!splitState.file) { splitCoverage.textContent = ''; return; }
+const used = Array(splitState.pageCount).fill(false);
+splitState.groups.forEach(g => g.selectedPages.forEach((v, i) => { if (v) used[i] = true; }));
+const unused = []; used.forEach((v, i) => { if (!v) unused.push(i + 1); });
+const usedCount = splitState.pageCount - unused.length;
+splitCoverage.classList.toggle('is-complete', !unused.length);
+splitCoverage.textContent = !unused.length
+? `✓ ใช้ครบทุกหน้า (${splitState.pageCount} หน้า)`
+: `ใช้แล้ว ${usedCount}/${splitState.pageCount} หน้า • ยังไม่ได้ใช้: ${splitFormatRanges(unused)} (ไม่จำเป็นต้องใช้ทุกหน้า)`;
+// file numbers on the preview thumbnails
+document.querySelectorAll('#split-pages .page-item[data-page-num]').forEach(item => {
+const p = +item.dataset.pageNum, tags = [];
+splitState.groups.forEach((g, gi) => { if (g.selectedPages[p - 1]) tags.push(gi + 1); });
+let badge = item.querySelector('.split-page-badge');
+if (!badge) { badge = document.createElement('span'); badge.className = 'split-page-badge'; item.appendChild(badge); }
+badge.textContent = tags.length ? (tags.length > 3 ? `ไฟล์ ${tags.slice(0, 3).join(',')}…` : `ไฟล์ ${tags.join(',')}`) : '';
+badge.hidden = !tags.length;
+item.classList.toggle('split-page-used', tags.length > 0);
+});
+}
 function splitUpdateUI() {
 const hasFile = splitState.file != null;
 const groups = splitState.groups || [];
 const emptyGroups = groups.map((group, index) => splitGroupSelectedCount(group) === 0 ? index + 1 : null).filter(Boolean);
-const allGroupsReady = hasFile && groups.length === splitState.outputCount && groups.length > 0 && emptyGroups.length === 0;
+const badGroups = groups.map((group, index) => group.rangeError ? index + 1 : null).filter(Boolean);
+const allGroupsReady = hasFile && groups.length === splitState.outputCount && groups.length > 0 && emptyGroups.length === 0 && badGroups.length === 0;
 splitExtractBtn.disabled = !allGroupsReady;
 splitIndividualBtn.disabled = !hasFile;
 splitPlanPanel.hidden = !hasFile;
 if (!hasFile) splitStatus.textContent = 'เลือกไฟล์ PDF 1 ไฟล์';
+else if (badGroups.length) splitStatus.textContent = `แก้ช่วงหน้าที่ไม่ถูกต้องในไฟล์ ${badGroups.join(', ')}`;
 else if (emptyGroups.length) splitStatus.textContent = `กำหนดหน้าให้ครบ ${splitState.outputCount} ไฟล์ — ยังไม่ได้เลือกหน้าในไฟล์ ${emptyGroups.join(', ')}`;
 else {
 const totalAssignments = groups.reduce((sum, group) => sum + splitGroupSelectedCount(group), 0);
 splitStatus.textContent = `พร้อมสร้าง ${groups.length} ไฟล์ • เลือกหน้ารวม ${totalAssignments} รายการ`;
 }
+splitUpdateCoverage();
 }
 
 async function splitLoadFile(file) {
@@ -3433,6 +3567,9 @@ splitState.pdfDoc = pdfDoc;
 splitState.pageCount = pdfDoc.numPages;
 splitState.outputCount = 2;
 splitOutputCountInput.value = '2';
+splitEveryNInput.max = String(splitState.pageCount);
+splitRangesInput.value = '';
+splitRangesMsg.textContent = '';
 splitState.groups = [splitCreateEmptyGroup(0), splitCreateEmptyGroup(1)];
 splitRenderPreviews();
 splitRenderOutputGroups();
@@ -3461,7 +3598,7 @@ const pageSection = document.createElement('div');
 pageSection.className = 'page-section';
 pageSection.innerHTML = `
 <div class="page-toolbar">
-<span style="margin-left:0;">Preview ต้นฉบับ • ใช้หมายเลขหน้าเพื่อเลือกในแต่ละ Output File ด้านล่าง</span>
+<span style="margin-left:0;">Preview ต้นฉบับ • ป้ายบนภาพบอกว่าหน้านั้นอยู่ในไฟล์ปลายทางใด</span>
 </div>
 <div id="split-pages" class="pages-container"><div class="loading">กำลังสร้าง Preview...</div></div>
 `;
@@ -3479,6 +3616,7 @@ const items = [];
 for (let pageNum = 1; pageNum <= splitState.pageCount; pageNum++) {
 const pageItem = document.createElement('div');
 pageItem.className = 'page-item';
+pageItem.dataset.pageNum = pageNum;
 const label = document.createElement('div');
 label.className = 'page-label';
 label.textContent = `หน้า ${pageNum}`;
@@ -3488,35 +3626,19 @@ items.push({ pageNum, mount: pageItem, before: label });
 }
 container.innerHTML = '';
 container.appendChild(grid);
+splitUpdateCoverage();
 await renderThumbsParallel(splitState.pdfDoc, items, { scale: 0.3 });
 }
 
-function splitRenderOutputGroups() {
-splitOutputGroups.innerHTML = '';
-if (!splitState.file) return;
-splitState.groups.forEach((group, groupIndex) => {
-const card = document.createElement('div');
-card.className = 'split-output-card';
-card.dataset.groupIndex = groupIndex;
-const selectedCount = splitGroupSelectedCount(group);
-const header = document.createElement('div');
-header.className = 'split-output-header';
-header.innerHTML = `
-<span class="split-output-number">${groupIndex + 1}</span>
-<input class="split-output-name" type="text" value="${escapeAttr(group.name)}" data-group-index="${groupIndex}" aria-label="ชื่อ Output File ${groupIndex + 1}">
-<span class="split-output-count">เลือก ${selectedCount}/${splitState.pageCount} หน้า</span>
-`;
-const body = document.createElement('div');
-body.className = 'split-output-body';
-body.innerHTML = `
-<div class="page-toolbar">
-<button type="button" data-split-action="select-all" data-group-index="${groupIndex}">เลือกทั้งหมด</button>
-<button type="button" data-split-action="clear" data-group-index="${groupIndex}">ยกเลิกทั้งหมด</button>
-<button type="button" data-split-action="invert" data-group-index="${groupIndex}">สลับการเลือก</button>
-</div>
-<div class="split-page-select-grid"></div>
-`;
-const pageGrid = body.querySelector('.split-page-select-grid');
+function splitRangeMessage(group) {
+if (group.rangeError) return { text: '⚠ ' + group.rangeError, error: true };
+const n = splitGroupSelectedCount(group);
+return n ? { text: `✓ ${n} หน้า`, error: false } : { text: 'ยังไม่ได้เลือกหน้า — พิมพ์ช่วงหน้า หรือเลือกจากรายการด้านล่าง', error: false };
+}
+function splitRenderPageGrid(card, group, groupIndex) {
+const pageGrid = card.querySelector('.split-page-select-grid');
+if (!pageGrid) return;
+const frag = document.createDocumentFragment();
 for (let pageIndex = 0; pageIndex < splitState.pageCount; pageIndex++) {
 const selected = !!group.selectedPages[pageIndex];
 const choice = document.createElement('label');
@@ -3525,23 +3647,121 @@ choice.innerHTML = `
 <input type="checkbox" class="split-page-checkbox" data-group-index="${groupIndex}" data-page-index="${pageIndex}" ${selected ? 'checked' : ''}>
 <span>หน้า ${pageIndex + 1}</span>
 `;
-pageGrid.appendChild(choice);
+frag.appendChild(choice);
 }
+pageGrid.innerHTML = '';
+pageGrid.appendChild(frag);
+pageGrid.dataset.rendered = '1';
+}
+// Refresh one card in place (keeps focus in its range box while typing).
+function splitRefreshCard(groupIndex, opts = {}) {
+const group = splitState.groups[groupIndex];
+const card = splitOutputGroups.querySelector(`.split-output-card[data-group-index="${groupIndex}"]`);
+if (!group || !card) return;
+card.querySelector('.split-output-count').textContent = `เลือก ${splitGroupSelectedCount(group)}/${splitState.pageCount} หน้า`;
+const input = card.querySelector('.split-range-input');
+if (input && !opts.keepText) input.value = group.rangeText;
+if (input) { input.classList.toggle('is-invalid', !!group.rangeError); input.setAttribute('aria-invalid', group.rangeError ? 'true' : 'false'); }
+const msg = card.querySelector('.split-range-msg');
+const m = splitRangeMessage(group);
+msg.textContent = m.text;
+msg.classList.toggle('is-error', m.error);
+const pageGrid = card.querySelector('.split-page-select-grid');
+if (pageGrid && pageGrid.dataset.rendered) {
+pageGrid.querySelectorAll('.split-page-checkbox').forEach(cb => {
+const sel = !!group.selectedPages[+cb.dataset.pageIndex];
+cb.checked = sel;
+cb.closest('.split-page-choice').classList.toggle('is-selected', sel);
+});
+}
+}
+
+function splitRenderOutputGroups() {
+splitOutputGroups.innerHTML = '';
+if (!splitState.file) return;
+const canRemove = splitState.groups.length > 1;
+splitState.groups.forEach((group, groupIndex) => {
+const card = document.createElement('div');
+card.className = 'split-output-card';
+card.dataset.groupIndex = groupIndex;
+const header = document.createElement('div');
+header.className = 'split-output-header';
+header.innerHTML = `
+<span class="split-output-number">${groupIndex + 1}</span>
+<input class="split-output-name" type="text" value="${escapeAttr(group.name)}" data-group-index="${groupIndex}" aria-label="ชื่อ Output File ${groupIndex + 1}">
+<span class="split-output-count"></span>
+${canRemove ? `<button type="button" class="split-remove-btn" data-split-action="remove" data-group-index="${groupIndex}" title="ลบไฟล์นี้" aria-label="ลบ Output File ${groupIndex + 1}">✕</button>` : ''}
+`;
+const body = document.createElement('div');
+body.className = 'split-output-body';
+const rangeId = `split-range-${groupIndex}`;
+body.innerHTML = `
+<div class="split-range-row">
+<label class="split-range-label" for="${rangeId}">ช่วงหน้า</label>
+<input id="${rangeId}" class="split-range-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" data-group-index="${groupIndex}" placeholder="เช่น 1-20 หรือ 1-5, 8, 10-12 (มี ${splitState.pageCount} หน้า)">
+</div>
+<div class="split-range-msg" aria-live="polite"></div>
+<div class="page-toolbar split-quick-chips">
+<button type="button" data-split-action="select-all" data-group-index="${groupIndex}">ทุกหน้า</button>
+<button type="button" data-split-action="odd" data-group-index="${groupIndex}">หน้าคี่</button>
+<button type="button" data-split-action="even" data-group-index="${groupIndex}">หน้าคู่</button>
+<button type="button" data-split-action="invert" data-group-index="${groupIndex}">สลับการเลือก</button>
+<button type="button" data-split-action="clear" data-group-index="${groupIndex}">ล้าง</button>
+</div>
+<details class="split-page-picker" data-group-index="${groupIndex}"${splitState.pageCount <= 30 && splitState.groups.length <= 4 ? ' open' : ''}>
+<summary>เลือกทีละหน้า <span class="split-picker-hint">(Shift + คลิก เพื่อเลือกเป็นช่วง)</span></summary>
+<div class="split-page-select-grid"></div>
+</details>
+`;
 card.appendChild(header);
 card.appendChild(body);
 splitOutputGroups.appendChild(card);
+if (body.querySelector('details').open) splitRenderPageGrid(card, group, groupIndex);
+splitRefreshCard(groupIndex);
 });
 }
 
 function splitAutoDistribute() {
 if (!splitState.file || splitState.outputCount < 1) return;
-splitState.groups.forEach(group => group.selectedPages.fill(false));
+const lists = Array.from({ length: splitState.outputCount }, () => []);
 for (let pageIndex = 0; pageIndex < splitState.pageCount; pageIndex++) {
-const groupIndex = Math.min(splitState.outputCount - 1, Math.floor(pageIndex * splitState.outputCount / splitState.pageCount));
-splitState.groups[groupIndex].selectedPages[pageIndex] = true;
+lists[Math.min(splitState.outputCount - 1, Math.floor(pageIndex * splitState.outputCount / splitState.pageCount))].push(pageIndex + 1);
 }
+splitState.groups.forEach((group, i) => splitSetGroupPages(group, lists[i]));
 splitRenderOutputGroups();
 splitUpdateUI();
+}
+function splitApplyRangeList() {
+if (!splitState.file) return;
+const parts = splitRangesInput.value.split(/[;|\n]+/).map(s => s.trim()).filter(Boolean);
+if (!parts.length) { splitRangesMsg.textContent = 'พิมพ์ช่วงหน้าของแต่ละไฟล์ คั่นด้วย ; เช่น 1-20; 21-40; 41-'; splitRangesMsg.classList.add('is-error'); return; }
+if (parts.length > SPLIT_MAX_OUTPUTS) { splitRangesMsg.textContent = `สร้างได้สูงสุด ${SPLIT_MAX_OUTPUTS} ไฟล์`; splitRangesMsg.classList.add('is-error'); return; }
+const lists = [], errors = [];
+parts.forEach((part, i) => {
+const r = splitParseRanges(part, splitState.pageCount);
+if (r.errors.length) errors.push(`ไฟล์ ${i + 1}: ${r.errors[0]}`);
+else if (!r.pages.length) errors.push(`ไฟล์ ${i + 1}: ไม่มีหน้า`);
+lists.push(r.pages);
+});
+if (errors.length) { splitRangesMsg.textContent = '⚠ ' + errors.join(' • '); splitRangesMsg.classList.add('is-error'); return; }
+splitRangesMsg.textContent = `✓ สร้าง ${lists.length} ไฟล์ตามช่วงที่พิมพ์แล้ว`;
+splitRangesMsg.classList.remove('is-error');
+splitReplaceGroups(lists);
+}
+function splitApplyEveryN() {
+if (!splitState.file) return;
+const n = Math.max(1, parseInt(splitEveryNInput.value, 10) || 1);
+const count = Math.ceil(splitState.pageCount / n);
+if (count > SPLIT_MAX_OUTPUTS) { splitRangesMsg.textContent = `⚠ แบ่งทุก ${n} หน้าจะได้ ${count} ไฟล์ เกินสูงสุด ${SPLIT_MAX_OUTPUTS} ไฟล์ — เพิ่มจำนวนหน้าต่อไฟล์ หรือใช้ "แยกทุกหน้าเป็นไฟล์รายหน้า"`; splitRangesMsg.classList.add('is-error'); return; }
+const lists = [];
+for (let s = 1; s <= splitState.pageCount; s += n) {
+const pages = []; for (let p = s; p <= Math.min(splitState.pageCount, s + n - 1); p++) pages.push(p);
+lists.push(pages);
+}
+splitRangesInput.value = lists.map(l => splitFormatRanges(l)).join('; ');
+splitRangesMsg.textContent = `✓ แบ่งเป็น ${lists.length} ไฟล์ ไฟล์ละ ${n} หน้า`;
+splitRangesMsg.classList.remove('is-error');
+splitReplaceGroups(lists);
 }
 
 splitDropZone.addEventListener('dragover', e => { e.preventDefault(); splitDropZone.classList.add('dragover'); });
@@ -3556,40 +3776,74 @@ splitApplyCountBtn.addEventListener('click', () => splitSetOutputCount(splitOutp
 splitOutputCountInput.addEventListener('keydown', e => { if (e.key === 'Enter') splitSetOutputCount(splitOutputCountInput.value); });
 splitOutputCountInput.addEventListener('change', () => splitSetOutputCount(splitOutputCountInput.value));
 splitAutoDistributeBtn.addEventListener('click', splitAutoDistribute);
+splitAddOutputBtn.addEventListener('click', () => {
+if (splitState.groups.length >= SPLIT_MAX_OUTPUTS) return;
+splitSetOutputCount(splitState.groups.length + 1);
+const inputs = splitOutputGroups.querySelectorAll('.split-range-input');
+const last = inputs[inputs.length - 1];
+if (last) { last.scrollIntoView({ block: 'center', behavior: 'smooth' }); last.focus({ preventScroll: true }); }
+});
+splitApplyRangesBtn.addEventListener('click', splitApplyRangeList);
+splitRangesInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); splitApplyRangeList(); } });
+splitEveryNBtn.addEventListener('click', splitApplyEveryN);
+splitEveryNInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); splitApplyEveryN(); } });
 splitClearSelectionsBtn.addEventListener('click', () => {
-splitState.groups.forEach(group => group.selectedPages.fill(false));
+splitState.groups.forEach(group => splitSetGroupPages(group, []));
 splitRenderOutputGroups();
 splitUpdateUI();
 });
 
 splitOutputGroups.addEventListener('click', e => {
 const btn = e.target.closest('button[data-split-action]');
-if (!btn) return;
+if (btn) {
 const groupIndex = parseInt(btn.dataset.groupIndex, 10);
 const group = splitState.groups[groupIndex];
 if (!group) return;
 const action = btn.dataset.splitAction;
-if (action === 'select-all') group.selectedPages.fill(true);
-else if (action === 'clear') group.selectedPages.fill(false);
-else if (action === 'invert') group.selectedPages = group.selectedPages.map(value => !value);
+if (action === 'remove') {
+splitState.groups.splice(groupIndex, 1);
+splitState.outputCount = splitState.groups.length;
+splitOutputCountInput.value = String(splitState.outputCount);
 splitRenderOutputGroups();
+splitUpdateUI();
+return;
+}
+const all = Array.from({ length: splitState.pageCount }, (_, i) => i + 1);
+if (action === 'select-all') splitSetGroupPages(group, all);
+else if (action === 'clear') splitSetGroupPages(group, []);
+else if (action === 'odd') splitSetGroupPages(group, all.filter(p => p % 2 === 1));
+else if (action === 'even') splitSetGroupPages(group, all.filter(p => p % 2 === 0));
+else if (action === 'invert') splitSetGroupPages(group, all.filter(p => !group.selectedPages[p - 1]));
+splitRefreshCard(groupIndex);
+splitUpdateUI();
+return;
+}
+// Shift + click on a page: select / clear the whole run since the last clicked page.
+const cb = e.target.classList && e.target.classList.contains('split-page-checkbox') ? e.target : null;
+if (!cb) return; // a click on the label text reaches the checkbox as its own click
+const groupIndex = parseInt(cb.dataset.groupIndex, 10), pageIndex = parseInt(cb.dataset.pageIndex, 10);
+const group = splitState.groups[groupIndex];
+if (!group) return;
+if (e.shiftKey && group.lastClicked != null && group.lastClicked !== pageIndex) {
+const [a, b] = group.lastClicked < pageIndex ? [group.lastClicked, pageIndex] : [pageIndex, group.lastClicked];
+for (let i = a; i <= b; i++) group.selectedPages[i] = cb.checked;
+} else group.selectedPages[pageIndex] = cb.checked;
+group.lastClicked = pageIndex;
+group.rangeText = splitFormatRanges(splitGroupPages(group));
+group.rangeError = '';
+splitRefreshCard(groupIndex);
 splitUpdateUI();
 });
 
+splitOutputGroups.addEventListener('toggle', e => {
+const det = e.target;
+if (!det.classList || !det.classList.contains('split-page-picker') || !det.open) return;
+const groupIndex = parseInt(det.dataset.groupIndex, 10);
+const grid = det.querySelector('.split-page-select-grid');
+if (grid && !grid.dataset.rendered) splitRenderPageGrid(det.closest('.split-output-card'), splitState.groups[groupIndex], groupIndex);
+}, true);
+
 splitOutputGroups.addEventListener('change', e => {
-if (e.target.classList.contains('split-page-checkbox')) {
-const groupIndex = parseInt(e.target.dataset.groupIndex, 10);
-const pageIndex = parseInt(e.target.dataset.pageIndex, 10);
-const group = splitState.groups[groupIndex];
-if (!group || isNaN(pageIndex)) return;
-group.selectedPages[pageIndex] = e.target.checked;
-const choice = e.target.closest('.split-page-choice');
-if (choice) choice.classList.toggle('is-selected', e.target.checked);
-const card = e.target.closest('.split-output-card');
-const countEl = card?.querySelector('.split-output-count');
-if (countEl) countEl.textContent = `เลือก ${splitGroupSelectedCount(group)}/${splitState.pageCount} หน้า`;
-splitUpdateUI();
-}
 if (e.target.classList.contains('split-output-name')) {
 const groupIndex = parseInt(e.target.dataset.groupIndex, 10);
 if (!splitState.groups[groupIndex]) return;
@@ -3597,10 +3851,39 @@ splitState.groups[groupIndex].name = e.target.value;
 }
 });
 
+function splitRangeTyped(input, finalize) {
+const groupIndex = parseInt(input.dataset.groupIndex, 10);
+const group = splitState.groups[groupIndex];
+if (!group) return;
+const text = input.value;
+if (!text.trim()) { group.selectedPages.fill(false); group.rangeText = ''; group.rangeError = ''; }
+else {
+const r = splitParseRanges(text, splitState.pageCount);
+if (r.errors.length) { group.rangeError = r.errors[0]; group.rangeText = text; }
+else {
+group.selectedPages = Array(splitState.pageCount).fill(false);
+r.pages.forEach(p => { group.selectedPages[p - 1] = true; });
+group.rangeError = '';
+group.rangeText = finalize ? splitFormatRanges(r.pages) : text;
+}
+}
+splitRefreshCard(groupIndex, { keepText: !finalize });
+splitUpdateUI();
+}
 splitOutputGroups.addEventListener('input', e => {
+if (e.target.classList.contains('split-range-input')) { splitRangeTyped(e.target, false); return; }
 if (!e.target.classList.contains('split-output-name')) return;
 const groupIndex = parseInt(e.target.dataset.groupIndex, 10);
 if (splitState.groups[groupIndex]) splitState.groups[groupIndex].name = e.target.value;
+});
+splitOutputGroups.addEventListener('focusout', e => { if (e.target.classList.contains('split-range-input')) splitRangeTyped(e.target, true); });
+splitOutputGroups.addEventListener('keydown', e => {
+if (!e.target.classList.contains('split-range-input') || e.key !== 'Enter') return;
+e.preventDefault();
+splitRangeTyped(e.target, true);
+const inputs = Array.from(splitOutputGroups.querySelectorAll('.split-range-input'));
+const next = inputs[inputs.indexOf(e.target) + 1];
+if (next) next.focus();
 });
 
 splitClearBtn.addEventListener('click', async () => {
@@ -3666,7 +3949,7 @@ const title = document.createElement('strong');
 title.textContent = filename;
 const pageText = document.createElement('div');
 pageText.className = 'split-result-pages';
-pageText.textContent = `หน้า: ${pageIndices.map(index => index + 1).join(', ')}`;
+pageText.textContent = `หน้า: ${splitFormatRanges(pageIndices.map(index => index + 1))}`;
 const link = document.createElement('a');
 link.href = url;
 link.download = filename;
@@ -6282,6 +6565,20 @@ const I18N_EN = {
 "จำนวนไฟล์": "Number of files", "อัปเดต": "Update",
 "แบ่งหน้าอัตโนมัติเท่า ๆ กัน": "Auto-distribute pages evenly",
 "ล้างการเลือกทุกไฟล์": "Clear all selections",
+"พิมพ์ช่วงหน้าให้แต่ละไฟล์ เช่น 1-20 หรือ 1-5, 8, 10-12 • หน้าเดียวกันใช้ซ้ำในหลายไฟล์ได้": "Type a page range for each file, e.g. 1-20 or 1-5, 8, 10-12 • A page can be used in several files",
+"สร้างหลายไฟล์จากช่วงหน้าในครั้งเดียว": "Create several files from page ranges at once",
+"เช่น 1-20; 21-40; 41-  (คั่นแต่ละไฟล์ด้วย ;)": "e.g. 1-20; 21-40; 41-  (separate files with ;)",
+"สร้างตามช่วง": "Create from ranges", "แบ่งทุก ๆ กี่หน้า": "Split every N pages", "แบ่ง": "Split",
+"＋ เพิ่มไฟล์": "＋ Add file", "รูปแบบช่วงหน้า:": "Range format:",
+"ช่วงหน้า •": "page range •", "หลายช่วง •": "several ranges •", "ถึงหน้าสุดท้าย •": "to the last page •", "หน้า 1–5 •": "pages 1–5 •",
+"คี่": "odd", "คู่": "even", "ทั้งหมด": "all", "• พิมพ์เลขไทยได้": "• Thai digits work too",
+"ช่วงหน้า": "Pages", "ทุกหน้า": "All pages", "หน้าคี่": "Odd pages", "หน้าคู่": "Even pages",
+"เลือกทีละหน้า": "Pick pages one by one", "(Shift + คลิก เพื่อเลือกเป็นช่วง)": "(Shift + click to select a run)",
+"Preview ต้นฉบับ • ป้ายบนภาพบอกว่าหน้านั้นอยู่ในไฟล์ปลายทางใด": "Source preview • The badge on each page shows which output files use it",
+"ยังไม่ได้เลือกหน้า — พิมพ์ช่วงหน้า หรือเลือกจากรายการด้านล่าง": "No pages yet — type a range or pick pages below",
+"ลบไฟล์นี้": "Remove this file",
+"พิมพ์ช่วงหน้าของแต่ละไฟล์ คั่นด้วย ; เช่น 1-20; 21-40; 41-": "Type each file's pages separated by ;, e.g. 1-20; 21-40; 41-",
+"สร้างได้สูงสุด 100 ไฟล์": "Up to 100 files",
 "เลือกหน้าในแต่ละ Output File ให้ครบทุกไฟล์ก่อนสร้าง PDF ไม่จำเป็นต้องใช้ทุกหน้าจากต้นฉบับ": "Select pages for every Output File before creating PDFs. You do not need to use every source page",
 "✂ สร้าง PDF ตามชุดที่เลือก": "✂ Create selected PDFs",
 "แยกทุกหน้าเป็นไฟล์รายหน้า": "Split every page into a separate file",
@@ -6573,6 +6870,20 @@ if ((m = value.match(/^หน้า (\d+)(?: · หมุน (\d+)°)?$/))) retu
 if ((m = value.match(/^ชื่อ Output File (\d+)$/))) return `Output File ${m[1]} name`;
 if ((m = value.match(/^กำลังสร้างไฟล์ (\d+)\/(\d+)\.\.\.$/))) return `Creating file ${m[1]}/${m[2]}...`;
 if ((m = value.match(/^หน้า: (.+)$/))) return `Pages: ${m[1]}`;
+if ((m = value.match(/^✓ (\d+) หน้า$/))) return `✓ ${m[1]} pages`;
+if ((m = value.match(/^✓ ใช้ครบทุกหน้า \((\d+) หน้า\)$/))) return `✓ Every page is used (${m[1]} pages)`;
+if ((m = value.match(/^ใช้แล้ว (\d+)\/(\d+) หน้า • ยังไม่ได้ใช้: (.+) \(ไม่จำเป็นต้องใช้ทุกหน้า\)$/))) return `Used ${m[1]}/${m[2]} pages • Not used: ${m[3]} (you don't have to use every page)`;
+if ((m = value.match(/^⚠ ไม่มีหน้า (-?\d+)$/))) return `⚠ There is no page ${m[1]}`;
+if ((m = value.match(/^⚠ หน้า (\d+) เกินจำนวนหน้า \(มี (\d+) หน้า\)$/))) return `⚠ Page ${m[1]} is past the last page (${m[2]} pages)`;
+if ((m = value.match(/^⚠ อ่านไม่ออก: "(.*)"$/))) return `⚠ Can't read "${m[1]}"`;
+if ((m = value.match(/^แก้ช่วงหน้าที่ไม่ถูกต้องในไฟล์ (.+)$/))) return `Fix the page range of file(s) ${m[1]}`;
+if ((m = value.match(/^ไฟล์ ([\d,…]+)$/))) return `File ${m[1]}`;
+if ((m = value.match(/^✓ สร้าง (\d+) ไฟล์ตามช่วงที่พิมพ์แล้ว$/))) return `✓ Created ${m[1]} files from the ranges`;
+if ((m = value.match(/^✓ แบ่งเป็น (\d+) ไฟล์ ไฟล์ละ (\d+) หน้า$/))) return `✓ Split into ${m[1]} files of ${m[2]} pages`;
+if ((m = value.match(/^⚠ (ไฟล์ \d+: .+)$/))) return '⚠ ' + m[1].split(' • ').map(x => x.replace(/^ไฟล์ (\d+): /, 'File $1: ').replace(/ไม่มีหน้า (-?\d+)$/, 'there is no page $1').replace(/หน้า (\d+) เกินจำนวนหน้า \(มี (\d+) หน้า\)$/, 'page $1 is past the last page ($2 pages)').replace(/อ่านไม่ออก: "(.*)"$/, 'can\'t read "$1"').replace(/ไม่มีหน้า$/, 'no pages')).join(' • ');
+if ((m = value.match(/^⚠ แบ่งทุก (\d+) หน้าจะได้ (\d+) ไฟล์ เกินสูงสุด (\d+) ไฟล์/))) return `⚠ Splitting every ${m[1]} pages makes ${m[2]} files, more than the ${m[3]} maximum — use more pages per file, or "Split every page into a separate file"`;
+if ((m = value.match(/^เช่น 1-20 หรือ 1-5, 8, 10-12 \(มี (\d+) หน้า\)$/))) return `e.g. 1-20 or 1-5, 8, 10-12 (${m[1]} pages)`;
+if ((m = value.match(/^ลบ Output File (\d+)$/))) return `Remove output file ${m[1]}`;
 if ((m = value.match(/^ดาวน์โหลด \((\d+) หน้า\)$/))) return `Download (${m[1]} pages)`;
 if ((m = value.match(/^✅ สร้างสำเร็จ (\d+) ไฟล์ — เลือกดาวน์โหลดแต่ละไฟล์ด้านล่าง$/))) return `✅ Created ${m[1]} files successfully — download each file below`;
 if ((m = value.match(/^กำลังสร้างหน้า (\d+)\/(\d+)\.\.\.$/))) return `Creating page ${m[1]}/${m[2]}...`;
