@@ -1012,8 +1012,6 @@ h1 { font-size: 21px; }
 .scan-capture-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.scan-capture-card{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-weight:750;cursor:pointer}.scan-capture-card:hover{border-color:var(--primary-border);background:var(--primary-soft);color:var(--primary)}.scan-options{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:10px;width:100%}.scan-option{display:grid;gap:5px}.scan-option label{font-size:11px;font-weight:800;color:var(--muted)}.scan-option select,.scan-option input{width:100%}.scan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:16px}.scan-card{border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow-sm)}.scan-card.dragging{opacity:.45}.scan-card.drag-over{outline:2px dashed var(--primary);outline-offset:3px}.scan-image-wrap{position:relative;aspect-ratio:3/4;background:#e8edf4;overflow:hidden}.scan-image-wrap img{width:100%;height:100%;object-fit:contain;display:block}.scan-page-num{position:absolute;left:7px;top:7px;min-width:25px;height:25px;padding:0 7px;display:grid;place-items:center;border-radius:8px;background:rgba(15,23,42,.78);color:#fff;font-size:11px;font-weight:800}.scan-card-info{padding:9px 10px;border-top:1px solid var(--line)}.scan-card-name{font-size:12px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.scan-card-meta{font-size:10px;color:var(--muted);margin-top:2px}.scan-card-actions{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:0 10px 10px}.scan-card-actions button{min-height:32px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);color:var(--text);cursor:pointer}.scan-card-actions button:hover{background:var(--primary-soft);border-color:var(--primary-border);color:var(--primary)}.scan-card-actions .danger-soft:hover{background:var(--danger-soft)!important}.scan-editor-layout{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;margin:14px 0}.scan-editor-canvas-wrap{display:grid;place-items:center;min-height:340px;max-height:65vh;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:12px;background:#dfe5ed}.scan-editor-canvas-wrap canvas{display:block;max-width:100%;max-height:60vh;background:#fff;box-shadow:0 5px 20px rgba(15,23,42,.15)}.scan-editor-controls{display:grid;align-content:start;gap:10px}.scan-editor-field{display:grid;gap:5px}.scan-editor-field label{font-size:11px;font-weight:800;color:var(--muted)}.scan-editor-field input[type=range]{width:100%;accent-color:var(--primary)}.scan-editor-value{font-size:10px;color:var(--muted);text-align:right}.scan-deskew-row{display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center}.scan-deskew-row .btn{min-height:36px;padding:5px 9px;font-size:11px}.scan-editor-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.scan-empty{padding:26px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:14px;margin-top:16px}.scan-progress{display:none;width:100%}.scan-progress-track{height:8px;border-radius:999px;background:var(--surface-muted);overflow:hidden}.scan-progress-bar{height:100%;width:0;background:linear-gradient(90deg,var(--primary),#38bdf8);transition:width .18s}.scan-progress-text{margin-top:5px;font-size:11px;color:var(--muted);text-align:center}.scan-image-wrap canvas{width:100%;height:100%;object-fit:contain;display:block}.scan-card-actions{grid-template-columns:repeat(4,1fr)}.scan-card-actions [data-action=remove]{grid-column:span 2}.scan-card-actions button:disabled{opacity:.4;cursor:not-allowed}.scan-busy .scan-card{opacity:.75}.scan-busy .scan-card,.scan-busy button{cursor:progress}html[data-theme="dark"] .scan-image-wrap{background:#0d1320}html[data-theme="dark"] .scan-editor-canvas-wrap{background:#0d1320}@media(max-width:900px){.scan-options{grid-template-columns:repeat(2,minmax(0,1fr))}.scan-editor-layout{grid-template-columns:1fr}}@media(max-width:560px){.scan-capture-row{grid-template-columns:1fr}.scan-options{grid-template-columns:1fr}.scan-grid{grid-template-columns:1fr;gap:10px}.scan-card{display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto 1fr}.scan-image-wrap{grid-row:1/3;aspect-ratio:auto;min-height:128px;height:100%}.scan-card-info{border-top:0;padding:8px 10px 6px}.scan-card-actions{grid-template-columns:repeat(3,1fr);gap:6px;padding:0 8px 8px;align-content:start}.scan-card-actions button{min-height:40px;font-size:13px;white-space:nowrap;padding:4px 2px}.scan-card-actions [data-action=remove]{grid-column:span 1}.scan-editor-canvas-wrap{position:sticky;top:-16px;z-index:2;min-height:0;max-height:none;height:36vh;height:36dvh;margin:0 -4px}.scan-editor-canvas-wrap canvas{max-height:calc(36vh - 16px);max-height:calc(36dvh - 16px);width:auto;height:auto}.scan-editor-layout{margin:10px 0 0}.scan-editor-actions{position:sticky;bottom:-16px;z-index:2;margin:0 -16px -16px;padding:10px 16px max(12px,var(--safe-bottom));background:var(--surface);border-top:1px solid var(--line)}}
 
 
-/* ========== AI OCR proofreading ========== */
-.ocr-ai-panel{margin-top:14px;border:1px solid var(--line);border-radius:15px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow-sm)}.ocr-ai-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:13px 14px;background:var(--surface-soft);border-bottom:1px solid var(--line)}.ocr-ai-title{font-size:13px;font-weight:850;color:var(--text)}.ocr-ai-subtitle{font-size:11px;color:var(--muted);margin-top:2px}.ocr-ai-badge{padding:5px 8px;border-radius:999px;background:var(--primary-soft);border:1px solid var(--primary-border);color:var(--primary);font-size:10px;font-weight:800;white-space:nowrap}.ocr-ai-controls{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:10px;padding:13px 14px}.ocr-ai-option{display:grid;gap:5px}.ocr-ai-option label{font-size:11px;font-weight:800;color:var(--muted)}.ocr-ai-option select,.ocr-ai-option input{width:100%}.ocr-ai-consent{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid #f5d08a;border-radius:10px;background:var(--warning-soft);color:var(--warning);font-size:11px;line-height:1.5}.ocr-ai-consent input{width:17px;height:17px;flex:0 0 auto;margin-top:1px;accent-color:var(--primary)}.ocr-ai-actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 14px 13px}.ocr-ai-review{display:none;border-top:1px solid var(--line)}.ocr-ai-review-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}.ocr-ai-column{min-width:0}.ocr-ai-column+ .ocr-ai-column{border-left:1px solid var(--line)}.ocr-ai-column-head{padding:9px 11px;background:var(--surface-soft);border-bottom:1px solid var(--line);font-size:11px;font-weight:800;color:var(--muted)}.ocr-ai-text{width:100%;min-height:280px;resize:vertical;border:0;outline:0;padding:12px;background:var(--surface);color:var(--text);font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.ocr-ai-review-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--line);background:var(--surface-soft)}.ocr-ai-note{margin-right:auto;color:var(--muted);font-size:10px}.ocr-ai-progress{display:none;padding:0 14px 13px}.ocr-ai-progress-track{height:7px;border-radius:999px;background:var(--surface-muted);overflow:hidden}.ocr-ai-progress-bar{width:0;height:100%;background:linear-gradient(90deg,var(--primary),#38bdf8);transition:width .2s}.ocr-ai-progress-label{margin-top:5px;color:var(--muted);font-size:10px;text-align:center}@media(max-width:760px){.ocr-ai-controls{grid-template-columns:1fr}.ocr-ai-review-grid{grid-template-columns:1fr}.ocr-ai-column+ .ocr-ai-column{border-left:0;border-top:1px solid var(--line)}}
 
 
 /* ========== PDF result preview before download ========== */
@@ -1116,7 +1114,7 @@ input, select, textarea { font-size: 16px; }
   .file-label { width: 100%; max-width: 280px; min-height: 46px; }
   .toolbar { padding: 10px; gap: 8px; }
   .toolbar .btn, .split-plan-actions .btn, .ocr-result-actions .btn,
-  .ocr-table-actions .btn, .ocr-ai-actions .btn { width: 100%; flex: 1 1 100%; }
+  .ocr-table-actions .btn { width: 100%; flex: 1 1 100%; }
   .file-header { align-items: flex-start; flex-wrap: wrap; }
   .file-info { width: 100%; }
   .file-actions { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1520,18 +1518,6 @@ input, select, textarea { font-size: 16px; }
 <div class="ocr-table-note">สามารถคลิกแก้ไขข้อความใน Cell ก่อน Export ได้ • Excel จะสร้างแยก Sheet ตามหน้าที่ตรวจพบตาราง • ควรตรวจสอบตัวเลขและหัวตารางก่อนนำไปใช้งาน</div>
 </section>
 
-<section class="ocr-ai-panel" aria-label="AI ตรวจและแก้ไขข้อความ OCR">
-<div class="ocr-ai-head"><div><div class="ocr-ai-title">AI ตรวจและแก้ไขข้อความ OCR</div><div class="ocr-ai-subtitle">ตรวจคำสะกด คำผิด คำขาดหรือคำไม่สมบูรณ์ ช่องว่างภาษาไทย และอักขระที่ OCR อ่านผิด โดยเติมเฉพาะส่วนที่อนุมานได้ชัดเจนจากบริบท พร้อมคงความหมาย ตัวเลข และรูปแบบเดิม</div></div><span class="ocr-ai-badge">ThaiLLM</span></div>
-<div class="ocr-ai-controls">
-<div class="ocr-ai-option"><label for="ocr-aiMode">ระดับการแก้ไข</label><select id="ocr-aiMode"><option value="proofread" selected>ตรวจคำผิดแบบระมัดระวัง</option><option value="format">แก้คำผิดและจัดย่อหน้า</option><option value="strict">เอกสารทางการ คงตัวเลขและชื่อเฉพาะ</option></select></div>
-<div class="ocr-ai-option"><label for="ocr-aiLanguage">ภาษาของเอกสาร</label><select id="ocr-aiLanguage"><option value="auto" selected>ตรวจอัตโนมัติ</option><option value="thai">ภาษาไทย</option><option value="thai-english">ไทย + English</option><option value="english">English</option></select></div>
-
-<label class="ocr-ai-consent"><input id="ocr-aiConsent" type="checkbox"><span>ยินยอมให้ส่งเฉพาะข้อความ OCR ไปยังบริการ ThaiLLM เพื่อประมวลผล ระบบจะไม่ส่งไฟล์ PDF หรือรูปภาพ และควรหลีกเลี่ยงข้อมูลลับหรือข้อมูลส่วนบุคคลที่ไม่จำเป็น</span></label>
-</div>
-<div class="ocr-ai-actions"><button id="ocr-aiProofreadBtn" class="btn btn-primary" type="button" disabled>✦ ให้ AI ตรวจและแก้ไข</button><button id="ocr-aiCancelBtn" class="btn btn-secondary" type="button" disabled>ยกเลิก AI</button></div>
-<div id="ocr-aiProgress" class="ocr-ai-progress"><div class="ocr-ai-progress-track"><div id="ocr-aiProgressBar" class="ocr-ai-progress-bar"></div></div><div id="ocr-aiProgressLabel" class="ocr-ai-progress-label">กำลังเตรียมข้อความ...</div></div>
-<div id="ocr-aiReview" class="ocr-ai-review"><div class="ocr-ai-review-grid"><div class="ocr-ai-column"><div class="ocr-ai-column-head">ข้อความ OCR ต้นฉบับ</div><textarea id="ocr-aiOriginal" class="ocr-ai-text" readonly></textarea></div><div class="ocr-ai-column"><div class="ocr-ai-column-head">ข้อความที่ AI แนะนำ</div><textarea id="ocr-aiCorrected" class="ocr-ai-text" spellcheck="false"></textarea></div></div><div class="ocr-ai-review-actions"><span id="ocr-aiDiffSummary" class="ocr-ai-note"></span><button id="ocr-aiDiscardBtn" class="btn btn-secondary" type="button">ทิ้งผลลัพธ์</button><button id="ocr-aiApplyBtn" class="btn btn-primary" type="button">ใช้ข้อความที่แก้ไขแล้ว</button><button id="ocr-aiApplyTablesBtn" class="btn btn-primary" type="button">ใช้ข้อความและแทนที่ตาราง</button></div></div>
-</section>
 
 <div class="ocr-note"><strong>OpenThai 2.2 OCR:</strong> แนะนำสำหรับเอกสารพิมพ์ภาษาไทย ใช้ความละเอียด 3× หรือ 4× ได้ทันที ครั้งแรกจะดาวน์โหลดโมเดลประมาณ 8 MB (ตรวจ SHA-256 ก่อนใช้) และใช้จากแคชในครั้งต่อไป • หน้าตะแคงหรือกลับหัวจะถูกหมุนให้ตั้งตรงอัตโนมัติ • ภาพถ่ายเอกสารจากมือถือที่โค้งงอ ให้เปิด “แก้ภาพโค้งอัตโนมัติ” (ดาวน์โหลดโมเดลเพิ่มครั้งแรก ~36 MB ภาพสแกน/PDF ที่เรียบอยู่แล้วจะไม่ถูกแก้)<br><strong>Tesseract — สำหรับเอกสารภาษาไทย:</strong> แนะนำความละเอียด 4× + "เอกสารสแกน" + "Smart — ใช้ตำแหน่งคำ" ระบบจะใช้ TSV bounding box ของ Tesseract เพื่อแยกช่องว่างจริงออกจากช่องว่างที่เกิดจากการแยกพยัญชนะ/สระ/วรรณยุกต์ และปรับข้อความไทยให้อ่านต่อเนื่องขึ้นอัตโนมัติ<br><strong>สำหรับตาราง:</strong> ใช้ "อัตโนมัติ" ก่อน หากตารางไม่มีเส้นให้เลือก "ตารางไม่มีเส้น" เพื่อบังคับจัดคอลัมน์จากตำแหน่งข้อความ<br>หมายเหตุ: ครั้งแรกต้องดาวน์โหลดโมเดลภาษา หากเลือก Best Accuracy จะใช้ข้อมูลภาษาขนาดใหญ่กว่าและใช้เวลาโหลดนานขึ้น</div>
 </div>
@@ -4839,7 +4825,6 @@ ocrState.cancelRequested = false;
 ocrState.renderToken++;
 const token = ocrState.renderToken;
 ocrOutput.value = '';
-if (typeof ocrAiUpdateUI === 'function') ocrAiUpdateUI();
 ocrResultPanel.style.display = 'none';
 ocrTableResultPanel.style.display = 'none';
 ocrTablePages.innerHTML = '';
@@ -5581,7 +5566,6 @@ if (tempCanvas) { tempCanvas.width = 1; tempCanvas.height = 1; }
 }
 const output = ocrBuildOutput(pages);
 ocrOutput.value = output;
-ocrAiUpdateUI();
 ocrResultPanel.style.display = 'block';
 ocrRenderTableResults(pages);
 ocrSetProgress(100, `OCR เสร็จแล้ว ${pages.length} หน้า`);
@@ -5747,255 +5731,6 @@ if (!ok) return;
 ocrClear();
 });
 
-
-// ========== AI OCR proofreading ==========
-const OCR_AI_ENDPOINT='https://thaillm.setthapong-pasavet.workers.dev/';
-const OCR_AI_BATCH_SIZE=500; // ค่าคงที่: ข้อความ OCR ต่อคำขอไม่เกิน 500 ตัวอักษร
-const ocrAiState={running:false,cancelled:false,controller:null,corrected:''};
-const ocrAiMode=document.getElementById('ocr-aiMode'),ocrAiLanguage=document.getElementById('ocr-aiLanguage'),ocrAiConsent=document.getElementById('ocr-aiConsent');
-const ocrAiProofreadBtn=document.getElementById('ocr-aiProofreadBtn'),ocrAiCancelBtn=document.getElementById('ocr-aiCancelBtn'),ocrAiProgress=document.getElementById('ocr-aiProgress'),ocrAiProgressBar=document.getElementById('ocr-aiProgressBar'),ocrAiProgressLabel=document.getElementById('ocr-aiProgressLabel');
-const ocrAiReview=document.getElementById('ocr-aiReview'),ocrAiOriginal=document.getElementById('ocr-aiOriginal'),ocrAiCorrected=document.getElementById('ocr-aiCorrected'),ocrAiDiffSummary=document.getElementById('ocr-aiDiffSummary');
-function ocrAiUpdateUI(){const ready=!!ocrOutput.value.trim()&&ocrAiConsent.checked&&!ocrAiState.running;ocrAiProofreadBtn.disabled=!ready;ocrAiCancelBtn.disabled=!ocrAiState.running;ocrAiConsent.disabled=ocrAiState.running;ocrAiMode.disabled=ocrAiState.running;ocrAiLanguage.disabled=ocrAiState.running}
-function ocrAiPrompt(text,index,total){
-const mode={
-proofread:'แก้ข้อผิดพลาดจาก OCR รวมถึงคำสะกดผิด คำที่ตัวอักษรตกหล่น คำขาด และคำไม่สมบูรณ์ ให้เป็นคำหรือประโยคที่ถูกต้องตามบริบท โดยเติมเฉพาะส่วนที่อนุมานได้ชัดเจนและไม่เขียนเนื้อหาใหม่',
-format:'แก้ข้อผิดพลาดจาก OCR รวมถึงคำสะกดผิด คำขาด คำไม่สมบูรณ์ และตัวอักษรที่ตกหล่น พร้อมจัดย่อหน้าให้อ่านง่าย โดยคงเนื้อหา ลำดับ และข้อมูลเดิมให้ครบถ้วน',
-strict:'ตรวจเอกสารทางการอย่างระมัดระวัง แก้คำที่ OCR อ่านเพี้ยน คำขาด หรือคำไม่สมบูรณ์จากบริบท แต่ห้ามเปลี่ยนตัวเลข วันที่ จำนวนเงิน หน่วย รหัส เลขบัญชี ชื่อบุคคล ชื่อบริษัท หรือชื่อเฉพาะ เว้นแต่เห็นชัดว่าเป็นข้อผิดพลาดจาก OCR'
-}[ocrAiMode.value];
-const lang={auto:'ตรวจภาษาจากข้อความ',thai:'ภาษาไทย','thai-english':'ภาษาไทยและอังกฤษ',english:'ภาษาอังกฤษ'}[ocrAiLanguage.value];
-const startMarker=`<<<OCR_CHUNK_${index}_START>>>`;
-const endMarker=`<<<OCR_CHUNK_${index}_END>>>`;
-return `คุณเป็นผู้เชี่ยวชาญตรวจทานและแก้ไขข้อความที่ได้จาก OCR (${lang})
-งานหลัก:
-${mode}
-กติกาบังคับ:
-1. ประมวลผลข้อความทุกตัวตั้งแต่ต้นจนจบ ห้ามตัด ห้ามสรุป ห้ามละข้อความ และห้ามสลับตำแหน่ง
-2. คงลำดับหน้า หัวข้อ ย่อหน้า บรรทัด ช่องว่างระหว่างย่อหน้า ตาราง และลำดับข้อความเดิมอย่างเคร่งครัด
-3. ห้ามเพิ่มข้อมูลใหม่ และห้ามเปลี่ยนตัวเลข เลขบัญชี จำนวนเงิน วันที่ เวลา หน่วย รหัส เลขอ้างอิง URL อีเมล หรือชื่อเฉพาะ เว้นแต่เป็นข้อผิดพลาด OCR ที่ชัดเจนมาก (เช่น ตัวอักษรรูปร่างคล้ายกันที่ระบบ OCR สลับกันบ่อย: O↔0, l↔1, S↔5, B↔8) และต้องมีความหมายที่เป็นไปได้ทางเดียวเท่านั้น
-4. แก้พยัญชนะ สระ วรรณยุกต์ ตัวอักษรตก/เกิน คำติดกัน คำแยกผิด ช่องว่างผิดตำแหน่ง คำสะกดผิด คำขาด และคำไม่สมบูรณ์ได้ เมื่ออนุมานจากบริบทได้ชัดเจนและมีคำตอบที่เป็นไปได้ทางเดียว
-4.1 หากคำถูกตัดกลางคำหรือมีตัวอักษรหาย ให้เติมเฉพาะตัวอักษรหรือส่วนของคำที่จำเป็นเพื่อให้คำสมบูรณ์ตามประโยค ห้ามแต่งข้อความส่วนอื่นเพิ่ม
-5. หากไม่แน่ใจ หรือการแก้ไขตามข้อ 4/4.1 มีความเป็นไปได้มากกว่าหนึ่งทาง ให้คงข้อความเดิมไว้ ห้ามเดา
-6. รักษาหัวข้อแบ่งหน้า เช่น "--- หน้า 1 ---" ไว้ครบและอยู่ในตำแหน่งเดิม
-7. ส่งคืนเป็นข้อความล้วน (plain text) เท่านั้น ห้ามใช้ Markdown code fence ห้ามเพิ่มรูปแบบจัดหน้าที่ไม่มีในต้นฉบับ (bullet, ตัวหนา ฯลฯ) และห้ามอธิบายผลลัพธ์
-8. ต้องส่งคืนข้อความทั้งหมดไว้ระหว่างเครื่องหมาย <<<START>>> และ <<<END>>> เท่านั้น ห้ามมีข้อความใดๆ อยู่นอกสองเครื่องหมายนี้
-9. ตรวจซ้ำก่อนตอบว่า: ไม่มีข้อความตกหล่น ลำดับไม่เปลี่ยน ความยาวใกล้เคียงต้นฉบับ และไม่มีข้อมูลตัวเลข/รหัส/ชื่อเฉพาะที่ถูกเปลี่ยนโดยไม่มีเหตุผลตามข้อ 3
-Batch ${index}/${total} (ข้อความ OCR ไม่เกิน ${OCR_AI_BATCH_SIZE} ตัวอักษร):
-${startMarker}
-${text}
-${endMarker}`}
-function ocrAiChunks(text,max=OCR_AI_BATCH_SIZE){
-const source=String(text??'');
-const limit=Math.max(1,Math.min(OCR_AI_BATCH_SIZE,Number(max)||OCR_AI_BATCH_SIZE));
-const out=[]; let start=0;
-while(start<source.length){
-let end=Math.min(source.length,start+limit);
-if(end<source.length){
-const minBreak=start+Math.floor(limit*0.60);
-let cut=-1;
-for(const re of [/\n\s*\n/g,/\n/g,/[.!?。！？]\s+/g,/\s+/g]){
-re.lastIndex=start; let m,last=-1;
-while((m=re.exec(source)) && m.index<end){const pos=m.index+m[0].length;if(pos>=minBreak)last=pos;if(re.lastIndex===m.index)re.lastIndex++;}
-if(last>cut)cut=last;
-if(cut>=minBreak)break;
-}
-if(cut<minBreak && typeof Intl!=='undefined' && Intl.Segmenter){
-try{const seg=new Intl.Segmenter('th',{granularity:'word'});for(const part of seg.segment(source.slice(start,end))){const pos=start+part.index;if(pos>=minBreak&&pos<end)cut=pos;}}catch(_){ }
-}
-if(cut>=minBreak)end=cut;
-}
-out.push(source.slice(start,end)); start=end;
-}
-if(out.join('')!==source || out.some(x=>x.length>limit))throw new Error('แบ่ง Batch ไม่ครบถ้วนหรือเกิน 500 ตัวอักษร');
-return out;
-}
-function ocrAiExtractMarkers(value,index){
-const raw=String(value??'').replace(/^```(?:text)?\s*/i,'').replace(/\s*```$/,'');
-const startMarker=`<<<OCR_CHUNK_${index}_START>>>`;
-const endMarker=`<<<OCR_CHUNK_${index}_END>>>`;
-const start=raw.indexOf(startMarker);
-const end=raw.lastIndexOf(endMarker);
-if(start<0||end<start)throw new Error(`AI ตอบกลับ Batch ${index} ไม่ครบ: ไม่พบเครื่องหมายกำกับ`);
-let content=raw.slice(start+startMarker.length,end);
-if(content.startsWith('\r\n'))content=content.slice(2);else if(content.startsWith('\n'))content=content.slice(1);
-if(content.endsWith('\r\n'))content=content.slice(0,-2);else if(content.endsWith('\n'))content=content.slice(0,-1);
-return content;
-}
-function ocrAiHeaders(text){return String(text??'').match(/--- (?:หน้า|รูปภาพ) \d+ ---/g)||[]}
-function ocrAiValidateChunk(original,corrected,index){
-if(!corrected.trim()&&original.trim())throw new Error(`AI ตอบกลับ Batch ${index} เป็นข้อความว่าง`);
-if(original.length>=80&&corrected.length<original.length*0.65)throw new Error(`AI ตอบกลับ Batch ${index} สั้นผิดปกติ อาจมีข้อความตกหล่น`);
-const expected=ocrAiHeaders(original),actual=ocrAiHeaders(corrected);
-let pos=-1;
-for(const header of expected){const next=actual.indexOf(header,pos+1);if(next<0)throw new Error(`AI ตอบกลับ Batch ${index} ทำหัวข้อหน้าหายหรือสลับลำดับ`);pos=next;}
-return corrected;
-}
-async function ocrAiRequestComplete(prompt,original,index,total,signal){
-let lastError=null;
-for(let attempt=1;attempt<=3;attempt++){
-try{
-const raw=await ocrAiRequest(prompt,signal);
-return ocrAiValidateChunk(original,ocrAiExtractMarkers(raw,index),index);
-}catch(err){
-lastError=err;
-if(signal?.aborted)throw err;
-if(attempt<3){ocrAiProgressLabel.textContent=`กำลังขอ Batch ${index}/${total} ใหม่ เพื่อให้ข้อความครบ (${attempt+1}/3)`;await ocrAiDelay(attempt*900,signal);}
-}
-}
-throw lastError||new Error(`AI ตอบกลับ Batch ${index} ไม่ครบถ้วน`);
-}
-function ocrAiExtract(data){
-if(typeof data==='string')return data;
-return data?.choices?.[0]?.message?.content||data?.choices?.[0]?.delta?.content||data?.choices?.[0]?.text||data?.response||data?.result||data?.output?.text||data?.output||data?.text||data?.message?.content||data?.message||'';
-}
-function ocrAiParseResponseText(raw,contentType){
-const text=String(raw||'').trim();
-if(!text)return '';
-if(contentType.includes('text/event-stream')||/^data:/m.test(text)){
-let joined='';
-for(const line of text.split(/\r?\n/)){
-if(!line.startsWith('data:'))continue;
-const payload=line.slice(5).trim();
-if(!payload||payload==='[DONE]')continue;
-try{joined+=ocrAiExtract(JSON.parse(payload))||'';}catch(_){joined+=payload;}
-}
-if(joined.trim())return joined.trim();
-}
-if(contentType.includes('json')||/^[\[{]/.test(text)){
-try{return String(ocrAiExtract(JSON.parse(text))||'').trim();}
-catch(err){
-if(contentType.includes('json'))console.warn('ThaiLLM declared JSON but returned non-JSON text:',text.slice(0,240));
-}
-}
-if(/^<!doctype html|^<html/i.test(text))return '';
-return text;
-}
-function ocrAiFriendlyHttpError(status,statusText,raw){
-const clean=String(raw||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,220);
-let hint='';
-if(status===502)hint=' เซิร์ฟเวอร์ ThaiLLM ติดต่อโมเดลต้นทางไม่ได้ชั่วคราว';
-else if(status===503||status===504)hint=' บริการ AI ไม่พร้อมใช้งานหรือใช้เวลาประมวลผลนานเกินไป';
-else if(status===429)hint=' มีคำขอมากเกินไป กรุณารอสักครู่';
-else if(status===401||status===403)hint=' ไม่มีสิทธิ์เรียก API หรือ CORS/การยืนยันตัวตนไม่ถูกต้อง';
-else if(status===404)hint=' ไม่พบ API endpoint ที่กำหนด';
-return `ThaiLLM HTTP ${status}${statusText?' '+statusText:''}.${hint}${clean?' รายละเอียด: '+clean:''}`;
-}
-function ocrAiDelay(ms,signal){return new Promise((resolve,reject)=>{const id=setTimeout(resolve,ms);if(signal)signal.addEventListener('abort',()=>{clearTimeout(id);reject(new DOMException('Cancelled','AbortError'))},{once:true});});}
-async function ocrAiRequest(prompt,signal){
-const body={messages:[{role:'system',content:'You proofread OCR text and return only corrected text.'},{role:'user',content:prompt}],prompt,input:prompt,temperature:0.1,stream:false};
-const retryStatuses=new Set([408,425,429,500,502,503,504]);
-let lastError=null;
-for(let attempt=1;attempt<=3;attempt++){
-let timeoutId=null;
-const timeoutController=new AbortController();
-const onAbort=()=>timeoutController.abort();
-if(signal){if(signal.aborted)throw new DOMException('Cancelled','AbortError');signal.addEventListener('abort',onAbort,{once:true});}
-try{
-timeoutId=setTimeout(()=>timeoutController.abort(),90000);
-const res=await fetch(OCR_AI_ENDPOINT,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',headers:{'Content-Type':'application/json','Accept':'application/json,text/plain,text/event-stream'},body:JSON.stringify(body),signal:timeoutController.signal});
-const raw=await res.text();
-if(!res.ok){const err=new Error(ocrAiFriendlyHttpError(res.status,res.statusText,raw));err.status=res.status;throw err;}
-const contentType=(res.headers.get('content-type')||'').toLowerCase();
-const corrected=ocrAiParseResponseText(raw,contentType);
-if(!corrected)throw new Error('ThaiLLM ตอบกลับเป็นข้อมูลว่างหรือหน้า HTML แทนข้อความ กรุณาตรวจสอบ Worker endpoint');
-return corrected.replace(/^```(?:text)?\s*/i,'').replace(/\s*```$/,'').trim();
-}catch(err){
-if(signal?.aborted)throw new DOMException('Cancelled','AbortError');
-if(err.name==='AbortError')lastError=new Error('ThaiLLM ใช้เวลาตอบกลับเกิน 90 วินาที');else lastError=err;
-const canRetry=attempt<3&&(!err.status||retryStatuses.has(err.status));
-console.warn(`ThaiLLM request attempt ${attempt} failed:`,err);
-if(!canRetry)break;
-ocrAiProgressLabel.textContent=`ThaiLLM ยังไม่พร้อม กำลังลองใหม่ ${attempt}/2...`;
-await ocrAiDelay(attempt*1500,signal);
-}finally{clearTimeout(timeoutId);if(signal)signal.removeEventListener('abort',onAbort);}
-}
-throw lastError||new Error('ไม่สามารถเชื่อมต่อ ThaiLLM ได้');
-}
-function ocrAiDifference(a,b){if(a===b)return 'AI ไม่พบจุดที่ต้องแก้ไข';let prefix=0;while(prefix<a.length&&prefix<b.length&&a[prefix]===b[prefix])prefix++;const delta=Math.abs(a.length-b.length);return `AI แนะนำข้อความฉบับแก้ไข • ความยาวต่างจากต้นฉบับ ${delta.toLocaleString()} ตัวอักษร • โปรดตรวจสอบก่อนนำไปใช้`}
-ocrAiConsent.addEventListener('change',ocrAiUpdateUI);ocrOutput.addEventListener('input',ocrAiUpdateUI);
-ocrAiProofreadBtn.addEventListener('click',async()=>{const original=ocrOutput.value;if(!original.trim()||!ocrAiConsent.checked)return;ocrAiState.running=true;ocrAiState.cancelled=false;ocrAiState.controller=new AbortController();ocrAiProgress.style.display='block';ocrAiReview.style.display='none';ocrAiProgressBar.style.width='0%';ocrAiUpdateUI();try{const chunks=ocrAiChunks(original,OCR_AI_BATCH_SIZE),corrected=[];for(let i=0;i<chunks.length;i++){if(ocrAiState.cancelled)throw new DOMException('Cancelled','AbortError');ocrAiProgressLabel.textContent=`ThaiLLM กำลังตรวจ Batch ${i+1}/${chunks.length} (สูงสุด ${OCR_AI_BATCH_SIZE} ตัวอักษร)`;ocrAiProgressBar.style.width=`${i/chunks.length*100}%`;const value=await ocrAiRequestComplete(ocrAiPrompt(chunks[i],i+1,chunks.length),chunks[i],i+1,chunks.length,ocrAiState.controller.signal);corrected.push({index:i,text:value})}corrected.sort((a,b)=>a.index-b.index);ocrAiState.corrected=corrected.map(x=>x.text).join('');ocrAiOriginal.value=original;ocrAiCorrected.value=ocrAiState.corrected;ocrAiDiffSummary.textContent=ocrAiDifference(original,ocrAiState.corrected);ocrAiReview.style.display='block';ocrAiProgressBar.style.width='100%';ocrAiProgressLabel.textContent=`AI ตรวจครบ ${chunks.length} Batch ตามลำดับแล้ว`;ocrStatus.textContent='✅ ThaiLLM ตรวจข้อความครบถ้วนตามลำดับแล้ว กรุณาเปรียบเทียบและกดใช้ผลลัพธ์';showToast('AI ตรวจข้อความ OCR ครบทุก Batch แล้ว','success')}catch(err){if(err.name==='AbortError'||ocrAiState.cancelled){ocrStatus.textContent='❌ ยกเลิกการตรวจด้วย AI แล้ว'}else{console.error(err);ocrStatus.textContent='❌ AI OCR ไม่สำเร็จ: '+err.message;showToast('ผลตอบกลับไม่ครบถ้วน ระบบจึงไม่นำข้อความบางส่วนมาใช้','error',6000)}}finally{ocrAiState.running=false;ocrAiState.controller=null;ocrAiUpdateUI();setTimeout(()=>{if(!ocrAiState.running)ocrAiProgress.style.display='none'},1000)}});
-ocrAiCancelBtn.addEventListener('click',()=>{ocrAiState.cancelled=true;ocrAiState.controller?.abort()});
-document.getElementById('ocr-aiDiscardBtn').addEventListener('click',()=>{ocrAiReview.style.display='none';ocrAiState.corrected=''});
-
-function ocrAiPageLinePairs(original,corrected){
-  const pagePattern=/^--- (?:หน้า|รูปภาพ) (\d+) ---$/;
-  function parse(value){
-    const pages=new Map(); let current=0;
-    String(value||'').split(/\r?\n/).forEach(line=>{
-      const match=line.trim().match(pagePattern);
-      if(match){current=Math.max(0,Number(match[1])-1);if(!pages.has(current))pages.set(current,[]);return;}
-      if(!pages.has(current))pages.set(current,[]);
-      pages.get(current).push(line);
-    });
-    return pages;
-  }
-  const before=parse(original),after=parse(corrected),result=new Map();
-  for(const [pageIndex,oldLines] of before){
-    const newLines=after.get(pageIndex)||[];
-    const pairs=[];
-    const count=Math.max(oldLines.length,newLines.length);
-    for(let i=0;i<count;i++){
-      const oldLine=String(oldLines[i]||'').trim();
-      const newLine=String(newLines[i]||'').trim();
-      if(oldLine&&newLine)pairs.push({oldLine,newLine});
-    }
-    result.set(pageIndex,pairs);
-  }
-  return result;
-}
-function ocrAiCorrectTableCell(value,pairs){
-  const source=String(value||'').trim();
-  if(!source)return source;
-  for(const pair of pairs){if(pair.oldLine===source)return pair.newLine;}
-  for(const pair of pairs){
-    const at=pair.oldLine.indexOf(source);
-    if(at<0)continue;
-    const before=pair.oldLine.slice(0,at),after=pair.oldLine.slice(at+source.length);
-    if(before&&after&&pair.newLine.startsWith(before)&&pair.newLine.endsWith(after))
-      return pair.newLine.slice(before.length,pair.newLine.length-after.length).trim();
-    if(!before&&after&&pair.newLine.endsWith(after))return pair.newLine.slice(0,pair.newLine.length-after.length).trim();
-    if(before&&!after&&pair.newLine.startsWith(before))return pair.newLine.slice(before.length).trim();
-  }
-  let updated=source;
-  const snippets=pairs.filter(p=>p.oldLine!==p.newLine&&p.oldLine.length>=2&&updated.includes(p.oldLine)).sort((a,b)=>b.oldLine.length-a.oldLine.length);
-  for(const pair of snippets)updated=updated.split(pair.oldLine).join(pair.newLine);
-  return updated;
-}
-function ocrAiApplyCorrectionsToTables(original,corrected){
-  const byPage=ocrAiPageLinePairs(original,corrected); let changed=0,total=0;
-  for(const [pageIndex,table] of ocrState.tableResults.entries()){
-    if(!table?.rows)continue;
-    const pairs=byPage.get(pageIndex)||[];
-    table.rows=table.rows.map(row=>row.map(cell=>{
-      total++;const next=ocrAiCorrectTableCell(cell,pairs);
-      if(next!==String(cell||'').trim())changed++;
-      return next;
-    }));
-  }
-  ocrRenderTableResults(Array.from(ocrState.selectedPages).sort((a,b)=>a-b));
-  return {changed,total};
-}
-function ocrAiApplyTextOnly(){
-  const value=ocrAiCorrected.value;if(!value.trim())return false;
-  ocrOutput.value=value;ocrAiReview.style.display='none';ocrAiUpdateUI();return true;
-}
-document.getElementById('ocr-aiApplyBtn').addEventListener('click',()=>{
-  if(!ocrAiApplyTextOnly())return;
-  ocrStatus.textContent='✅ ใช้ข้อความที่ AI แก้ไขแล้ว';
-  showToast('นำผลการแก้ไขของ AI ไปใช้แล้ว','success');
-});
-document.getElementById('ocr-aiApplyTablesBtn').addEventListener('click',()=>{
-  const original=ocrAiOriginal.value,corrected=ocrAiCorrected.value;
-  if(!corrected.trim())return;
-  const result=ocrAiApplyCorrectionsToTables(original,corrected);
-  ocrOutput.value=corrected;ocrAiReview.style.display='none';ocrAiUpdateUI();
-  if(!result.total){
-    ocrStatus.textContent='✅ ใช้ข้อความที่ AI แก้ไขแล้ว แต่ไม่มี Detected tables ให้แทนที่';
-    showToast('ใช้ข้อความแล้ว แต่ไม่พบตาราง','info',4500);
-  }else{
-    ocrStatus.textContent=`✅ ใช้ข้อความ AI และแทนที่ Detected tables แล้ว ${result.changed}/${result.total} Cell`;
-    showToast(`อัปเดตตารางแล้ว ${result.changed} Cell • Cell ที่จับคู่ไม่ได้คงค่าเดิม`,'success',5000);
-  }
-});
 
 // ========== Signature ==========
 const signatureState = { file: null, pdfDoc: null, pageCount: 0, currentPage: 0, mode: 'typed', drawHasInk: false, imageDataUrl: null, imageName: '', placements: [], selectedId: null, nextId: 1, renderToken: 0 };
@@ -6561,13 +6296,11 @@ showToast('บันทึก PDF ไม่สำเร็จ', 'error');
 
 // ========== i18n ==========
 const I18N_EN = {
-"AI ตรวจและแก้ไขข้อความ OCR": "AI proofread and correct OCR text", "ใช้ข้อความและแทนที่ตาราง": "Use corrected text and replace detected tables", "ระดับการแก้ไข": "Correction level", "ตรวจคำผิดแบบระมัดระวัง": "Careful proofreading", "แก้คำผิดและจัดย่อหน้า": "Correct and format paragraphs", "เอกสารทางการ คงตัวเลขและชื่อเฉพาะ": "Formal document, preserve numbers and names", "ภาษาของเอกสาร": "Document language", "ตรวจอัตโนมัติ": "Auto detect", "ขนาดข้อความต่อรอบ": "Text per request", "✦ ให้ AI ตรวจและแก้ไข": "✦ AI proofread and correct", "ยกเลิก AI": "Cancel AI", "ข้อความ OCR ต้นฉบับ": "Original OCR text", "ข้อความที่ AI แนะนำ": "AI suggestion", "ทิ้งผลลัพธ์": "Discard result", "ใช้ข้อความที่แก้ไขแล้ว": "Use corrected text",
-
+"ขนาดข้อความต่อรอบ": "Text per request", 
 "Scan to PDF": "Scan to PDF", "ถ่ายเอกสารหรือเลือกรูปหลายหน้า จากนั้นครอป หมุน ปรับภาพ และรวมเป็น PDF": "Capture or select multiple document images, then crop, rotate, enhance, and combine them into a PDF",
 "ลากภาพเอกสารมาวางที่นี่": "Drag document images here", "เลือกรูปภาพ": "Choose images", "ถ่ายเอกสารด้วยกล้อง": "Capture with camera", "เพิ่มภาพจากเครื่อง": "Add images from device",
 "ขนาดกระดาษ": "Paper size", "แนวกระดาษ": "Orientation", "อัตโนมัติ": "Auto", "แนวตั้ง": "Portrait", "แนวนอน": "Landscape", "ขอบกระดาษ": "Page margin", "ไม่มีขอบ": "No margin", "เล็ก": "Small", "ปานกลาง": "Medium", "กว้าง": "Wide", "คุณภาพ PDF": "PDF quality", "สมดุล": "Balanced",
 "▣ สร้าง PDF": "▣ Create PDF", "ปรับเอกสารทุกหน้า": "Enhance all pages", "เลือกหรือถ่ายภาพเอกสารอย่างน้อย 1 ภาพ": "Select or capture at least one document image", "⬇ ดาวน์โหลด PDF ที่สแกนแล้ว": "⬇ Download scanned PDF",
-
 "เครื่องมือจัดการ PDF": "PDF Tools",
 "รวม แยก แปลง OCR บีบอัด หมุน และลง e-Signature ใน PDF ได้ในหน้าเดียว": "Merge, split, convert, OCR, compress, rotate, and add e-Signatures to PDFs in one place",
 "● ประมวลผลในเบราว์เซอร์": "● Processed in your browser",
@@ -6836,14 +6569,11 @@ Object.assign(I18N_EN, {
   "ขนาดรวม": "total",
   "พร้อมใช้งาน": "Ready",
   "ดาวน์โหลดทั้งหมด (.zip)": "Download all (.zip)",
-  "AI ตรวจและแก้ไขข้อความ OCR": "AI Review and Correct OCR Text",
-  "ตรวจคำสะกด คำผิด คำขาดหรือคำไม่สมบูรณ์ ช่องว่างภาษาไทย และอักขระที่ OCR อ่านผิด โดยเติมเฉพาะส่วนที่อนุมานได้ชัดเจนจากบริบท พร้อมคงความหมาย ตัวเลข และรูปแบบเดิม": "Checks spelling, incorrect, truncated, or incomplete words, Thai spacing, and OCR misread characters. It completes only text clearly inferred from context while preserving meaning, numbers, and original formatting.",
+  
   "เอกสารทางการ": "Formal document",
   "คงตัวเลขและชื่อเฉพาะ": "Preserve numbers and proper names",
   "ภาษาไทย": "Thai",
-  "ยินยอมให้ส่งเฉพาะข้อความ OCR ไปยังบริการ ThaiLLM เพื่อประมวลผล ระบบจะไม่ส่งไฟล์ PDF หรือรูปภาพ และควรหลีกเลี่ยงข้อมูลลับหรือข้อมูลส่วนบุคคลที่ไม่จำเป็น": "Consent to send only OCR text to ThaiLLM for processing. PDF or image files are not sent. Avoid sending confidential or unnecessary personal data.",
-  "ข้อความที่ AI แนะนำ": "AI suggested text",
-  "ใช้ข้อความและแทนที่ตาราง": "Use text and replace table",
+  
   "ตามสัดส่วนภาพ": "Fit image aspect ratio",
   "กำลังเตรียมภาพ...": "Preparing images...",
   "ก่อนหน้า": "Previous",
@@ -7174,7 +6904,6 @@ jpegUpdateUI();
 compressUpdateUI();
 rotateUpdateUI();
 ocrUpdateUI();
-ocrAiUpdateUI();
 scanUpdateUI();
 signatureUpdateUI();
 signatureUpdatePreview();
