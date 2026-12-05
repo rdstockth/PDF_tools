@@ -598,6 +598,9 @@ background: #f8fafc;
 .compress-quality-stat strong { display: block; margin-top: 2px; color: #344054; font-size: 13px; }
 .compress-quality-use { color: #667085; font-size: 12px; line-height: 1.5; }
 .compress-quality-warning { color: #b42318; font-size: 12px; line-height: 1.5; }
+.compress-quality-warning[hidden] { display: none; }
+.compress-gray-toggle { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; line-height: 1.45; }
+.compress-gray-toggle input { width: 17px; height: 17px; flex: 0 0 auto; margin-top: 1px; accent-color: var(--primary); }
 #merge-fileCount { margin-left: auto; }
 .merge-global-selection-toolbar {
 margin-top: 16px;
@@ -1225,8 +1228,12 @@ input, select, textarea { font-size: 16px; }
 โครงสร้างไฟล์ (เร็ว, ไม่เสียคุณภาพ)
 </label>
 <label>
+<input type="radio" name="merge-compress-mode" id="merge-compress-mode-images" value="images">
+บีบอัดรูปภาพในไฟล์ (แนะนำ — ข้อความยังค้นหา/คัดลอกได้)
+</label>
+<label>
 <input type="radio" name="merge-compress-mode" id="merge-compress-mode-image" value="image">
-บีบอัดรูปภาพ (ไฟล์เล็กลงจริง สำหรับไฟล์สแกน/รูปภาพ)
+แปลงทุกหน้าเป็นภาพ (สำหรับไฟล์สแกน — ข้อความจะค้นหาไม่ได้)
 </label>
 </div>
 <div id="merge-compress-image-options" style="display:none;">
@@ -1234,7 +1241,6 @@ input, select, textarea { font-size: 16px; }
 <div class="compress-quality-field">
 <label for="merge-compress-level">ระดับคุณภาพการบีบอัด</label>
 <select id="merge-compress-level">
-<option value="maximum">ต้นฉบับ / คุณภาพสูงสุด</option>
 <option value="high">คุณภาพสูง</option>
 <option value="recommended" selected>แนะนำ / สมดุล</option>
 <option value="small">ไฟล์เล็ก</option>
@@ -1242,12 +1248,13 @@ input, select, textarea { font-size: 16px; }
 </select>
 </div>
 <div class="compress-quality-info" aria-live="polite">
-<div class="compress-quality-stat"><span>JPEG Quality</span><strong id="merge-compress-quality-jpeg">78%</strong></div>
-<div class="compress-quality-stat"><span>Resolution</span><strong id="merge-compress-quality-dpi">180 DPI</strong></div>
+<div class="compress-quality-stat"><span>JPEG Quality</span><strong id="merge-compress-quality-jpeg">75%</strong></div>
+<div class="compress-quality-stat"><span>Resolution</span><strong id="merge-compress-quality-dpi">150 DPI</strong></div>
 <div class="compress-quality-stat"><span>Preset</span><strong id="merge-compress-quality-name">แนะนำ / สมดุล</strong></div>
 </div>
-<div id="merge-compress-quality-use" class="compress-quality-use">เหมาะกับ: ใช้งานทั่วไป — สมดุลระหว่างความคมชัดและขนาดไฟล์</div>
-<div class="compress-quality-warning">⚠ โหมดบีบอัดรูปภาพจะ Rasterize ทุกหน้า ข้อความเดิมจะกลายเป็นภาพและไม่สามารถคัดลอก/ค้นหาได้อีก</div>
+<div id="merge-compress-quality-use" class="compress-quality-use">เหมาะกับ: ใช้งานทั่วไป — อ่านบนจอและพิมพ์ได้ชัด ไฟล์เล็กลงมาก</div>
+<label class="compress-gray-toggle"><input type="checkbox" id="merge-compress-grayscale"> แปลงรูปเป็นโทนขาวดำ (Grayscale) — ไฟล์เล็กลงอีก เหมาะกับเอกสารสแกน</label>
+<div class="compress-quality-warning" hidden>⚠ โหมดแปลงทุกหน้าเป็นภาพ ข้อความเดิมจะกลายเป็นภาพและไม่สามารถคัดลอก/ค้นหาได้อีก (หน้าที่แปลงแล้วใหญ่กว่าเดิมจะคงหน้าต้นฉบับไว้)</div>
 </div>
 </div>
 </div>
@@ -1570,20 +1577,23 @@ input, select, textarea { font-size: 16px; }
 <div class="toolbar" style="flex-direction: column; align-items: flex-start; gap: 10px;">
 <div style="display:flex; gap:16px; flex-wrap:wrap;">
 <label style="display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer;">
-<input type="radio" name="compress-mode" id="compress-mode-structure" value="structure" checked>
+<input type="radio" name="compress-mode" id="compress-mode-images" value="images" checked>
+บีบอัดรูปภาพในไฟล์ (แนะนำ — ข้อความยังค้นหา/คัดลอกได้)
+</label>
+<label style="display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer;">
+<input type="radio" name="compress-mode" id="compress-mode-structure" value="structure">
 โครงสร้างไฟล์ (เร็ว, ไม่เสียคุณภาพ)
 </label>
 <label style="display:flex; align-items:center; gap:6px; font-size:14px; cursor:pointer;">
 <input type="radio" name="compress-mode" id="compress-mode-image" value="image">
-บีบอัดรูปภาพ (ไฟล์เล็กลงจริง สำหรับไฟล์สแกน/รูปภาพ)
+แปลงทุกหน้าเป็นภาพ (สำหรับไฟล์สแกน — ข้อความจะค้นหาไม่ได้)
 </label>
 </div>
-<div id="compress-image-options" style="display:none; align-items:center; gap:8px; flex-wrap:wrap;">
+<div id="compress-image-options" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
 <div class="compress-quality-panel">
 <div class="compress-quality-field">
 <label for="compress-level">ระดับคุณภาพการบีบอัด</label>
 <select id="compress-level">
-<option value="maximum">ต้นฉบับ / คุณภาพสูงสุด</option>
 <option value="high">คุณภาพสูง</option>
 <option value="recommended" selected>แนะนำ / สมดุล</option>
 <option value="small">ไฟล์เล็ก</option>
@@ -1591,12 +1601,13 @@ input, select, textarea { font-size: 16px; }
 </select>
 </div>
 <div class="compress-quality-info" aria-live="polite">
-<div class="compress-quality-stat"><span>JPEG Quality</span><strong id="compress-quality-jpeg">78%</strong></div>
-<div class="compress-quality-stat"><span>Resolution</span><strong id="compress-quality-dpi">180 DPI</strong></div>
+<div class="compress-quality-stat"><span>JPEG Quality</span><strong id="compress-quality-jpeg">75%</strong></div>
+<div class="compress-quality-stat"><span>Resolution</span><strong id="compress-quality-dpi">150 DPI</strong></div>
 <div class="compress-quality-stat"><span>Preset</span><strong id="compress-quality-name">แนะนำ / สมดุล</strong></div>
 </div>
-<div id="compress-quality-use" class="compress-quality-use">เหมาะกับ: ใช้งานทั่วไป — สมดุลระหว่างความคมชัดและขนาดไฟล์</div>
-<div class="compress-quality-warning">⚠ โหมดบีบอัดรูปภาพจะ Rasterize ทุกหน้า ข้อความเดิมจะกลายเป็นภาพและไม่สามารถคัดลอก/ค้นหาได้อีก</div>
+<div id="compress-quality-use" class="compress-quality-use">เหมาะกับ: ใช้งานทั่วไป — อ่านบนจอและพิมพ์ได้ชัด ไฟล์เล็กลงมาก</div>
+<label class="compress-gray-toggle"><input type="checkbox" id="compress-grayscale"> แปลงรูปเป็นโทนขาวดำ (Grayscale) — ไฟล์เล็กลงอีก เหมาะกับเอกสารสแกน</label>
+<div class="compress-quality-warning" hidden>⚠ โหมดแปลงทุกหน้าเป็นภาพ ข้อความเดิมจะกลายเป็นภาพและไม่สามารถคัดลอก/ค้นหาได้อีก (หน้าที่แปลงแล้วใหญ่กว่าเดิมจะคงหน้าต้นฉบับไว้)</div>
 </div>
 </div>
 </div>
@@ -3041,12 +3052,12 @@ updateCompressionQualityInfo(mergeCompressLevelSelect, mergeCompressQualityJpeg,
 }
 mergeCompressEnabled.addEventListener('change', () => {
 mergeCompressOptions.hidden = !mergeCompressEnabled.checked;
-if (mergeCompressEnabled.checked && mergeCompressModeImageRadio.checked) mergeUpdateCompressionQualityInfo();
+if (mergeCompressEnabled.checked) mergeUpdateCompressionQualityInfo();
 });
 document.querySelectorAll('input[name="merge-compress-mode"]').forEach(radio => {
 radio.addEventListener('change', () => {
-mergeCompressImageOptions.style.display = mergeCompressModeImageRadio.checked ? 'block' : 'none';
-if (mergeCompressModeImageRadio.checked) mergeUpdateCompressionQualityInfo();
+compressSyncModeUI(mergeCompressImageOptions, 'merge-compress-mode', 'block');
+mergeUpdateCompressionQualityInfo();
 });
 });
 mergeCompressLevelSelect.addEventListener('change', mergeUpdateCompressionQualityInfo);
@@ -3366,19 +3377,19 @@ const mergedSize = mergedPdfBytes.length;
 let finalPdfBytes = mergedPdfBytes;
 let compressionSummary = '';
 if (mergeCompressEnabled.checked) {
-const mode = mergeCompressModeImageRadio.checked ? 'image' : 'structure';
+const mode = compressSelectedMode('merge-compress-mode');
 const level = mergeCompressLevelSelect.value;
+const stats = {};
 const selectedPreset = COMPRESS_LEVELS[level] || COMPRESS_LEVELS.recommended;
 if (mode === 'structure') mergeStatus.textContent = 'รวมไฟล์แล้ว — กำลังบีบอัดโครงสร้างไฟล์...';
 finalPdfBytes = await compressPdfBytes({
-bytes: mergedPdfBytes, mode, level,
-onProgress: (cur, total) => {
-mergeStatus.textContent = `รวมไฟล์แล้ว — กำลังบีบอัดรูปภาพ หน้า ${cur}/${total} — ${selectedPreset.name} (${selectedPreset.dpi} DPI, JPEG ${Math.round(selectedPreset.quality * 100)}%)...`;
-}
+bytes: mergedPdfBytes, mode, level, stats,
+grayscale: document.getElementById('merge-compress-grayscale').checked,
+onProgress: (cur, total) => { mergeStatus.textContent = 'รวมไฟล์แล้ว — ' + compressProgressText(mode, selectedPreset, cur, total); }
 });
 const finalSize = finalPdfBytes.length;
 const change = (1 - finalSize / mergedSize) * 100;
-compressionSummary = change >= 0
+compressionSummary = stats.keptOriginalFile ? ` • บีบอัดเพิ่มไม่ได้แล้ว ใช้ไฟล์ที่รวมแล้วตามเดิม (${formatSize(mergedSize)})` : change >= 0
 ? ` • หลังบีบอัด ${formatSize(mergedSize)} → ${formatSize(finalSize)} (ลดลง ${Math.abs(change).toFixed(1)}%)`
 : ` • หลังบีบอัด ${formatSize(mergedSize)} → ${formatSize(finalSize)} (เพิ่มขึ้น ${Math.abs(change).toFixed(1)}%)`;
 }
@@ -4198,12 +4209,13 @@ scanClearBtn.onclick=async()=>{if(scanState.busy)return;if(scanState.items.lengt
 
 // ========== Compress ==========
 const COMPRESS_LEVELS = {
-maximum: { name: 'ต้นฉบับ / คุณภาพสูงสุด', quality: 0.98, dpi: 300, scale: 300 / 72, use: 'ต้องการคุณภาพสูงสุด เช่น เอกสารสำคัญ แบบ หรือสแกนที่ต้องเก็บรายละเอียด' },
-high: { name: 'คุณภาพสูง', quality: 0.90, dpi: 250, scale: 250 / 72, use: 'เอกสารสำคัญและไฟล์สแกนที่ต้องการความคมชัดสูง' },
-recommended: { name: 'แนะนำ / สมดุล', quality: 0.78, dpi: 180, scale: 180 / 72, use: 'ใช้งานทั่วไป — สมดุลระหว่างความคมชัดและขนาดไฟล์' },
-small: { name: 'ไฟล์เล็ก', quality: 0.62, dpi: 135, scale: 135 / 72, use: 'ต้องการลดขนาดไฟล์ลงมาก โดยยังคงอ่านข้อความเอกสารทั่วไปได้' },
-smallest: { name: 'เล็กที่สุด', quality: 0.48, dpi: 105, scale: 105 / 72, use: 'ส่งอีเมล อัปโหลด หรือกรณีที่ต้องลดขนาดไฟล์ให้มากที่สุด' }
+high: { name: 'คุณภาพสูง', quality: 0.85, dpi: 220, scale: 220 / 72, use: 'เอกสารสำคัญหรือไฟล์สแกนที่ต้องการรายละเอียดสูง' },
+recommended: { name: 'แนะนำ / สมดุล', quality: 0.75, dpi: 150, scale: 150 / 72, use: 'ใช้งานทั่วไป — อ่านบนจอและพิมพ์ได้ชัด ไฟล์เล็กลงมาก' },
+small: { name: 'ไฟล์เล็ก', quality: 0.62, dpi: 120, scale: 120 / 72, use: 'ต้องการลดขนาดไฟล์ลงมาก โดยยังคงอ่านข้อความเอกสารทั่วไปได้' },
+smallest: { name: 'เล็กที่สุด', quality: 0.5, dpi: 96, scale: 96 / 72, use: 'ส่งอีเมล อัปโหลด หรือกรณีที่ต้องลดขนาดไฟล์ให้มากที่สุด' }
 };
+// iOS Safari silently renders canvases above 16,777,216 px blank, so stay under it.
+const COMPRESS_MAX_CANVAS_PIXELS = 16_000_000;
 
 const compressState = { file: null, pdfDoc: null, pageCount: 0, compressedUrl: null };
 const compressDropZone = document.getElementById('compress-dropZone');
@@ -4233,12 +4245,28 @@ updateCompressionQualityInfo(compressLevelSelect, compressQualityJpeg, compressQ
 }
 document.querySelectorAll('input[name="compress-mode"]').forEach(radio => {
 radio.addEventListener('change', () => {
-compressImageOptions.style.display = compressModeImageRadio.checked ? 'flex' : 'none';
-if (compressModeImageRadio.checked) compressUpdateQualityInfo();
+compressSyncModeUI(compressImageOptions, 'compress-mode', 'flex');
+compressUpdateQualityInfo();
 savePrefs({ compressMode: radio.value });
 });
 });
 compressLevelSelect.addEventListener('change', () => { compressUpdateQualityInfo(); savePrefs({ compressLevel: compressLevelSelect.value }); });
+const compressGrayscale = document.getElementById('compress-grayscale');
+compressGrayscale.addEventListener('change', () => savePrefs({ compressGray: compressGrayscale.checked ? '1' : '0' }));
+function compressSelectedMode(name) { return document.querySelector(`input[name="${name}"]:checked`)?.value || 'structure'; }
+// Quality options apply to both lossy modes; the "text becomes an image" warning only to the rasterize mode.
+function compressSyncModeUI(optionsEl, name, display) {
+const mode = compressSelectedMode(name);
+optionsEl.style.display = mode === 'structure' ? 'none' : display;
+const warn = optionsEl.querySelector('.compress-quality-warning');
+if (warn) warn.hidden = mode !== 'image';
+}
+function compressProgressText(mode, preset, cur, total) {
+return mode === 'images'
+? `กำลังบีบอัดรูปภาพในไฟล์ ${cur}/${total} — ${preset.name} (${preset.dpi} DPI, JPEG ${Math.round(preset.quality * 100)}%)...`
+: `กำลังบีบอัดรูปภาพ หน้า ${cur}/${total} — ${preset.name} (${preset.dpi} DPI, JPEG ${Math.round(preset.quality * 100)}%)...`;
+}
+compressSyncModeUI(compressImageOptions, 'compress-mode', 'flex');
 compressUpdateQualityInfo();
 
 function canvasToJpegBytes(canvas, quality) {
@@ -4251,50 +4279,297 @@ catch (err) { reject(err); }
 });
 }
 
-async function compressAsImages(pdfDoc, pageCount, level, onProgress) {
+function compressCanvasToGray(canvas) {
+const ctx = canvas.getContext('2d'), w = canvas.width, H = canvas.height, step = Math.max(1, Math.floor(4_000_000 / w));
+for (let y0 = 0; y0 < H; y0 += step) {
+const h = Math.min(step, H - y0), im = ctx.getImageData(0, y0, w, h), d = im.data;
+for (let p = 0; p < d.length; p += 4) { const v = (d[p] * 299 + d[p + 1] * 587 + d[p + 2] * 114 + 500) / 1000 | 0; d[p] = d[p + 1] = d[p + 2] = v; }
+ctx.putImageData(im, 0, y0);
+}
+}
+
+function compressBytesToLatin1(bytes) {
+let s = '';
+for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+return s;
+}
+function compressStreamBytes(stream) {
+if (stream instanceof PDFLib.PDFRawStream) return PDFLib.decodePDFRawStream(stream).decode();
+if (stream && typeof stream.getUnencodedContents === 'function') return stream.getUnencodedContents();
+if (stream && typeof stream.getContents === 'function') return stream.getContents();
+return new Uint8Array(0);
+}
+
+// Walks every page's content stream (and nested Form XObjects) to find how large each image is actually drawn, in points.
+function compressImagePlacements(doc) {
+const { PDFName, PDFArray, PDFDict, PDFNumber, PDFRef, PDFRawStream } = PDFLib;
+const ctx = doc.context, N = k => PDFName.of(k), sizes = new Map();
+let pageLong = 0;
+const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+const isDelim = c => c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 0 || c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37;
+const walk = (s, res, ctm0, depth, visiting) => {
+let i = 0, ctm = ctm0, ops = [];
+const n = s.length, stack = [];
+const onDo = (name, m) => {
+const xo = res && res.lookupMaybe(N('XObject'), PDFDict);
+const ref = xo && xo.get(N(name));
+if (!(ref instanceof PDFRef)) return;
+const obj = ctx.lookup(ref), key = ref.toString();
+if (!obj || !obj.dict) return;
+const sub = obj.dict.get(N('Subtype'));
+if (sub === N('Image')) {
+const w = Math.hypot(m[0], m[1]), h = Math.hypot(m[2], m[3]), prev = sizes.get(key);
+sizes.set(key, prev ? { w: Math.max(prev.w, w), h: Math.max(prev.h, h) } : { w, h });
+} else if (sub === N('Form') && depth < 8 && !visiting.has(key)) {
+const mat = obj.dict.lookupMaybe(N('Matrix'), PDFArray);
+const fm = mat && mat.size() === 6 ? mat.asArray().map(x => { const v = ctx.lookup(x); return v instanceof PDFNumber ? v.asNumber() : 0; }) : [1, 0, 0, 1, 0, 0];
+const fres = obj.dict.lookupMaybe(N('Resources'), PDFDict) || res;
+visiting.add(key);
+try { walk(compressBytesToLatin1(compressStreamBytes(obj)), fres, mul(fm, m), depth + 1, visiting); } catch (_) {}
+visiting.delete(key);
+}
+};
+while (i < n) {
+const c = s.charCodeAt(i);
+if (c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 0) { i++; continue; }
+if (c === 37) { while (i < n && s[i] !== '\n' && s[i] !== '\r') i++; continue; }
+if (c === 40) { let d = 1; i++; while (i < n && d) { const ch = s[i]; if (ch === '\\') i += 2; else { if (ch === '(') d++; else if (ch === ')') d--; i++; } } ops.push(null); continue; }
+if (c === 60) { if (s[i + 1] === '<') { i += 2; continue; } const j = s.indexOf('>', i); i = j < 0 ? n : j + 1; ops.push(null); continue; }
+if (c === 62) { i += s[i + 1] === '>' ? 2 : 1; continue; }
+if (c === 91 || c === 93 || c === 123 || c === 125 || c === 41) { i++; continue; }
+if (c === 47) { let j = i + 1; while (j < n && !isDelim(s.charCodeAt(j))) j++; ops.push({ name: s.slice(i + 1, j).replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))) }); i = j; continue; }
+let j = i; while (j < n && !isDelim(s.charCodeAt(j))) j++;
+const tok = s.slice(i, j); i = j > i ? j : i + 1;
+if (/^[+\-]?(\d+\.?\d*|\.\d+)$/.test(tok)) { ops.push(+tok); continue; }
+if (tok === 'q') stack.push(ctm);
+else if (tok === 'Q') { if (stack.length) ctm = stack.pop(); }
+else if (tok === 'cm') { const m = ops.slice(-6); if (m.length === 6 && m.every(x => typeof x === 'number')) ctm = mul(m, ctm); }
+else if (tok === 'Do') { const nm = ops[ops.length - 1]; if (nm && nm.name) onDo(nm.name, ctm); }
+else if (tok === 'BI') { const k = s.indexOf('ID', i), re = /\sEI(?=\s|$)/g; re.lastIndex = k < 0 ? n : k + 2; const mm = re.exec(s); i = mm ? mm.index + 3 : n; }
+ops = [];
+}
+};
+for (const page of doc.getPages()) {
+const { width, height } = page.getSize();
+pageLong = Math.max(pageLong, width, height);
+try {
+const c = page.node.Contents();
+if (!c) continue;
+const streams = c instanceof PDFArray ? c.asArray().map(r => ctx.lookup(r)) : [c];
+const text = streams.map(st => compressBytesToLatin1(compressStreamBytes(st))).join('\n');
+walk(text, page.node.Resources(), [1, 0, 0, 1, 0, 0], 0, new Set());
+} catch (_) {}
+}
+return { sizes, pageLong: pageLong || 842 };
+}
+
+function compressPngUnpredict(data, columns, colors) {
+const bpp = colors, rowLen = columns * colors, rows = Math.floor(data.length / (rowLen + 1)), out = new Uint8Array(rows * rowLen);
+for (let y = 0; y < rows; y++) {
+const type = data[y * (rowLen + 1)], src = y * (rowLen + 1) + 1, dst = y * rowLen, up = dst - rowLen;
+for (let x = 0; x < rowLen; x++) {
+const raw = data[src + x], a = x >= bpp ? out[dst + x - bpp] : 0, b = y ? out[up + x] : 0, cc = y && x >= bpp ? out[up + x - bpp] : 0;
+let v;
+if (type === 0) v = raw; else if (type === 1) v = raw + a; else if (type === 2) v = raw + b; else if (type === 3) v = raw + ((a + b) >> 1);
+else if (type === 4) { const p = a + b - cc, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - cc); v = raw + (pa <= pb && pa <= pc ? a : pb <= pc ? b : cc); }
+else throw new Error('Unknown PNG predictor');
+out[dst + x] = v & 255;
+}
+}
+return out;
+}
+
+// Re-encodes one embedded image as a smaller JPEG; returns the new stream, or null to keep the original.
+async function compressOneImage(stream, scale, preset, grayscale) {
+const { PDFName, PDFArray, PDFNumber, PDFBool, PDFRawStream, PDFStream } = PDFLib;
+const N = k => PDFName.of(k), d = stream.dict, g = k => d.lookup(N(k));
+if (g('ImageMask') === PDFBool.True || d.has(N('Mask')) || d.has(N('Decode'))) return null;
+const W = g('Width') instanceof PDFNumber ? g('Width').asNumber() : 0, H = g('Height') instanceof PDFNumber ? g('Height').asNumber() : 0;
+if (W * H < 64 * 64 || W * H > COMPRESS_MAX_CANVAS_PIXELS) return null;
+const bpcObj = g('BitsPerComponent'), bpc = bpcObj instanceof PDFNumber ? bpcObj.asNumber() : 8;
+const f = g('Filter'), filters = f instanceof PDFArray ? f.asArray().map(x => d.context.lookup(x)) : f ? [f] : [];
+const cs = g('ColorSpace');
+let comps = 0;
+if (cs === N('DeviceRGB') || cs === N('CalRGB')) comps = 3;
+else if (cs === N('DeviceGray') || cs === N('CalGray')) comps = 1;
+else if (cs instanceof PDFArray && cs.size() >= 2) {
+const kind = d.context.lookup(cs.get(0));
+if (kind === N('ICCBased')) { const icc = d.context.lookup(cs.get(1)), nn = icc && icc.dict && icc.dict.lookup(N('N')); comps = nn instanceof PDFNumber ? nn.asNumber() : 0; }
+else if (kind === N('CalRGB')) comps = 3; else if (kind === N('CalGray')) comps = 1;
+}
+if (comps !== 1 && comps !== 3) return null;
+let source, release = () => {};
+if (filters.length === 1 && filters[0] === N('DCTDecode') && !d.has(N('DecodeParms'))) {
+source = await createImageBitmap(new Blob([stream.contents], { type: 'image/jpeg' }));
+release = () => source.close && source.close();
+if (source.width !== W || source.height !== H) { release(); return null; }
+} else if (filters.length === 1 && filters[0] === N('FlateDecode') && bpc === 8) {
+let raw = PDFLib.decodePDFRawStream(stream).decode();
+const parms = g('DecodeParms'), pred = parms && parms.lookup && parms.lookup(N('Predictor'));
+const predictor = pred instanceof PDFNumber ? pred.asNumber() : 1;
+if (predictor >= 10) raw = compressPngUnpredict(raw, W, comps);
+else if (predictor !== 1) return null;
+if (raw.length < W * H * comps) return null;
+const c = document.createElement('canvas'); c.width = W; c.height = H;
+const ctx = c.getContext('2d'), im = ctx.createImageData(W, H), px = im.data;
+for (let p = 0, q = 0; p < px.length; p += 4, q += comps) {
+if (comps === 3) { px[p] = raw[q]; px[p + 1] = raw[q + 1]; px[p + 2] = raw[q + 2]; } else px[p] = px[p + 1] = px[p + 2] = raw[q];
+px[p + 3] = 255;
+}
+ctx.putImageData(im, 0, 0);
+source = c; release = () => { c.width = c.height = 0; };
+} else return null;
+try {
+const k = Math.min(1, scale), nw = Math.max(8, Math.round(W * k)), nh = Math.max(8, Math.round(H * k));
+const out = document.createElement('canvas'); out.width = nw; out.height = nh;
+const x = out.getContext('2d', { alpha: false });
+x.fillStyle = '#fff'; x.fillRect(0, 0, nw, nh); x.imageSmoothingQuality = 'high'; x.drawImage(source, 0, 0, nw, nh);
+if (grayscale && comps === 3) compressCanvasToGray(out);
+const jpg = await canvasToJpegBytes(out, preset.quality);
+out.width = out.height = 0;
+if (jpg.length >= stream.contents.length * 0.9) return null;
+const nd = d.context.obj({});
+for (const [key, val] of d.entries()) {
+if (['Filter', 'DecodeParms', 'Length', 'ColorSpace', 'BitsPerComponent', 'Width', 'Height'].some(s => key === N(s))) continue;
+nd.set(key, val);
+}
+nd.set(N('Width'), PDFNumber.of(nw)); nd.set(N('Height'), PDFNumber.of(nh));
+nd.set(N('ColorSpace'), N('DeviceRGB')); nd.set(N('BitsPerComponent'), PDFNumber.of(8)); nd.set(N('Filter'), N('DCTDecode'));
+return PDFRawStream.of(nd, jpg);
+} finally { release(); }
+}
+
+// Mode "images": shrink oversized embedded images to the preset DPI, keep text, vectors, links and forms untouched.
+async function compressEmbeddedImages(bytes, level, { grayscale = false, onProgress = () => {}, stats = {} } = {}) {
+const { PDFName, PDFRawStream, PDFRef } = PDFLib, N = k => PDFName.of(k);
 const preset = COMPRESS_LEVELS[level] || COMPRESS_LEVELS.recommended;
-const { scale, quality } = preset;
+const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+const ctx = doc.context, { sizes, pageLong } = compressImagePlacements(doc);
+const images = [], smasks = new Set();
+for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+if (!(obj instanceof PDFRawStream) || obj.dict.get(N('Subtype')) !== N('Image')) continue;
+images.push([ref, obj]);
+const sm = obj.dict.get(N('SMask')); if (sm instanceof PDFRef) smasks.add(sm.toString());
+}
+const todo = images.filter(([ref]) => !smasks.has(ref.toString()));
+stats.imagesTotal = todo.length; stats.imagesCompressed = 0;
+for (let i = 0; i < todo.length; i++) {
+onProgress(i + 1, todo.length);
+const [ref, obj] = todo[i], key = ref.toString();
+const W = obj.dict.lookup(N('Width')), H = obj.dict.lookup(N('Height'));
+if (!W || !H || !W.asNumber) continue;
+const w = W.asNumber(), h = H.asNumber(), placed = sizes.get(key);
+// How many pixels the image needs: as drawn on the page if we found it, otherwise never more than the page itself.
+const scale = placed && placed.w > 0.5 && placed.h > 0.5
+? Math.max(placed.w * preset.dpi / 72 / w, placed.h * preset.dpi / 72 / h)
+: pageLong * preset.dpi / 72 / Math.max(w, h);
+try {
+const next = await compressOneImage(obj, scale, preset, grayscale);
+if (next) { ctx.assign(ref, next); stats.imagesCompressed++; }
+} catch (err) { console.warn('Skip image', key, err); }
+if (i % 4 === 3) await new Promise(r => setTimeout(r, 0));
+}
+return doc.save({ useObjectStreams: true, addDefaultPage: false });
+}
+
+// Approximate bytes each page costs in the original file: its own objects, with shared ones (fonts, logos) split between pages.
+function compressPageCosts(doc) {
+const { PDFName, PDFDict, PDFArray, PDFRef } = PDFLib, N = k => PDFName.of(k), ctx = doc.context;
+const skipKeys = new Set([N('Parent'), N('P'), N('Dest'), N('Prev'), N('Next'), N('First'), N('Last')]);
+const pages = doc.getPages(), reach = [], use = new Map();
+const sizeOf = o => (o && typeof o.getContentsSize === 'function' ? o.getContentsSize() : 0) + 40;
+pages.forEach((page, idx) => {
+const seen = new Map(), stack = [page.node];
+while (stack.length) {
+const o = stack.pop();
+const dict = o instanceof PDFDict ? o : o && o.dict instanceof PDFDict ? o.dict : null;
+const vals = dict ? dict.entries().filter(([k]) => !skipKeys.has(k)).map(([, v]) => v) : o instanceof PDFArray ? o.asArray() : [];
+for (const v of vals) {
+if (v instanceof PDFRef) {
+const key = v.toString(); if (seen.has(key)) continue;
+const t = ctx.lookup(v);
+const type = t instanceof PDFDict ? t.get(N('Type')) : null;
+if (type === N('Page') || type === N('Pages')) continue;
+seen.set(key, sizeOf(t)); stack.push(t);
+} else if (v instanceof PDFDict || v instanceof PDFArray) stack.push(v);
+}
+}
+reach[idx] = seen;
+for (const key of seen.keys()) use.set(key, (use.get(key) || 0) + 1);
+});
+return reach.map(seen => { let cost = 200; for (const [key, size] of seen) cost += size / use.get(key); return cost; });
+}
+
+// Mode "image": rasterize pages to JPEG, but keep any page whose JPEG would be bigger than the original page.
+async function compressAsImages(pdfDoc, pageCount, level, onProgress, { srcBytes = null, grayscale = false, stats = {} } = {}) {
+const preset = COMPRESS_LEVELS[level] || COMPRESS_LEVELS.recommended;
+let srcLib = null, costs = null;
+if (srcBytes) {
+try { srcLib = await PDFLib.PDFDocument.load(srcBytes, { ignoreEncryption: true, updateMetadata: false }); costs = compressPageCosts(srcLib); }
+catch (_) { srcLib = null; costs = null; }
+}
 const outDoc = await PDFLib.PDFDocument.create();
+const results = [];
 for (let pageNum = 1; pageNum <= pageCount; pageNum++) {
 onProgress(pageNum, pageCount);
 const page = await pdfDoc.getPage(pageNum);
 const baseViewport = page.getViewport({ scale: 1 });
-const renderViewport = page.getViewport({ scale: scale });
+const scale = Math.min(preset.scale, Math.sqrt(COMPRESS_MAX_CANVAS_PIXELS / (baseViewport.width * baseViewport.height)));
+const renderViewport = page.getViewport({ scale });
 const canvas = document.createElement('canvas');
-canvas.width = renderViewport.width;
-canvas.height = renderViewport.height;
-const ctx = canvas.getContext('2d');
+canvas.width = Math.max(1, Math.floor(renderViewport.width));
+canvas.height = Math.max(1, Math.floor(renderViewport.height));
+const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: grayscale });
 ctx.fillStyle = '#ffffff';
 ctx.fillRect(0, 0, canvas.width, canvas.height);
 await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
-const jpgBytes = await canvasToJpegBytes(canvas, quality);
-const jpgImage = await outDoc.embedJpg(jpgBytes);
-const outPage = outDoc.addPage([baseViewport.width, baseViewport.height]);
-outPage.drawImage(jpgImage, { x: 0, y: 0, width: baseViewport.width, height: baseViewport.height });
+if (grayscale) compressCanvasToGray(canvas);
+const jpgBytes = await canvasToJpegBytes(canvas, preset.quality);
 canvas.width = 1;
 canvas.height = 1;
+if (srcLib && costs && pageNum - 1 < costs.length && jpgBytes.length >= costs[pageNum - 1]) results.push({ keep: pageNum - 1 });
+else results.push({ jpgBytes, width: baseViewport.width, height: baseViewport.height });
 }
+const keepIdx = results.filter(r => r.keep != null).map(r => r.keep);
+const copied = keepIdx.length ? await outDoc.copyPages(srcLib, keepIdx) : [];
+let k = 0;
+for (const r of results) {
+if (r.keep != null) { outDoc.addPage(copied[k++]); continue; }
+const jpgImage = await outDoc.embedJpg(r.jpgBytes);
+const outPage = outDoc.addPage([r.width, r.height]);
+outPage.drawImage(jpgImage, { x: 0, y: 0, width: r.width, height: r.height });
+}
+stats.pagesTotal = pageCount; stats.pagesKeptOriginal = keepIdx.length;
 return outDoc.save({ useObjectStreams: true });
 }
 
-async function compressPdfBytes({ bytes, pdfJsDoc = null, mode = 'structure', level = 'recommended', onProgress = () => {} }) {
+// mode: 'structure' (lossless), 'images' (recompress embedded images, keep text) or 'image' (rasterize pages).
+// Never returns something bigger than the input: stats.keptOriginalFile tells the caller the original was returned.
+async function compressPdfBytes({ bytes, pdfJsDoc = null, mode = 'structure', level = 'recommended', grayscale = false, onProgress = () => {}, stats = {} }) {
+const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+stats.mode = mode; stats.keptOriginalFile = false;
+let out;
 if (mode === 'structure') {
-const pdfDoc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
-return pdfDoc.save({ useObjectStreams: true, addDefaultPage: false });
-}
+const pdfDoc = await PDFLib.PDFDocument.load(input.slice(), { ignoreEncryption: true });
+out = await pdfDoc.save({ useObjectStreams: true, addDefaultPage: false });
+} else if (mode === 'images') {
+out = await compressEmbeddedImages(input.slice(), level, { grayscale, onProgress, stats });
+} else {
 let renderDoc = pdfJsDoc;
 let ownsRenderDoc = false;
 if (!renderDoc) {
-const renderBytes = bytes instanceof Uint8Array ? new Uint8Array(bytes) : new Uint8Array(bytes);
-renderDoc = await pdfjsLib.getDocument({ data: renderBytes }).promise;
+renderDoc = await pdfjsLib.getDocument({ data: input.slice() }).promise;
 ownsRenderDoc = true;
 }
-try { return await compressAsImages(renderDoc, renderDoc.numPages, level, onProgress); }
+try { out = await compressAsImages(renderDoc, renderDoc.numPages, level, onProgress, { srcBytes: input.slice(), grayscale, stats }); }
 finally {
 if (ownsRenderDoc && renderDoc && typeof renderDoc.destroy === 'function') {
 try { await renderDoc.destroy(); } catch (_) {}
 }
 }
+}
+if (out.length >= input.length) { stats.keptOriginalFile = true; return input; }
+return out;
 }
 
 function compressUpdateUI() {
@@ -4383,8 +4658,9 @@ compressUpdateUI();
 
 compressCompressBtn.addEventListener('click', async () => {
 if (!compressState.file || !compressState.pdfDoc) return;
-const mode = compressModeImageRadio.checked ? 'image' : 'structure';
+const mode = compressSelectedMode('compress-mode');
 const originalSize = compressState.file.size;
+const stats = {};
 compressCompressBtn.disabled = true;
 compressResultArea.innerHTML = '';
 if (compressState.compressedUrl) { URL.revokeObjectURL(compressState.compressedUrl); compressState.compressedUrl = null; }
@@ -4396,13 +4672,12 @@ const sourceBytes = new Uint8Array(arrayBuffer);
 const level = compressLevelSelect.value;
 if (mode === 'structure') compressStatus.textContent = 'กำลังบีบอัด...';
 else selectedPreset = COMPRESS_LEVELS[level] || COMPRESS_LEVELS.recommended;
+if (mode === 'images') compressStatus.textContent = 'กำลังวิเคราะห์รูปภาพในไฟล์...';
 compressedBytes = await compressPdfBytes({
 bytes: sourceBytes,
 pdfJsDoc: mode === 'image' ? compressState.pdfDoc : null,
-mode, level,
-onProgress: (cur, total) => {
-compressStatus.textContent = `กำลังบีบอัดรูปภาพ หน้า ${cur}/${total} — ${selectedPreset.name} (${selectedPreset.dpi} DPI, JPEG ${Math.round(selectedPreset.quality * 100)}%)...`;
-}
+mode, level, grayscale: compressGrayscale.checked, stats,
+onProgress: (cur, total) => { compressStatus.textContent = compressProgressText(mode, selectedPreset, cur, total); }
 });
 const compressedBlob = new Blob([compressedBytes], { type: 'application/pdf' });
 const compressedUrl = URL.createObjectURL(compressedBlob);
@@ -4410,14 +4685,19 @@ compressState.compressedUrl = compressedUrl;
 const compressedSize = compressedBlob.size;
 const reductionNum = (1 - compressedSize / originalSize) * 100;
 const reductionAbs = Math.abs(reductionNum).toFixed(1);
-const modeLabel = mode === 'structure' ? 'โครงสร้างไฟล์ (ไม่เสียคุณภาพ)' : 'บีบอัดรูปภาพ';
-const qualityLine = selectedPreset ? `<p><strong>คุณภาพ:</strong> ${selectedPreset.name} — JPEG ${Math.round(selectedPreset.quality * 100)}% / ${selectedPreset.dpi} DPI</p>` : '';
-const warnLine = mode === 'image' ? '<p style="color:#d93025; font-size:13px; margin-top:6px;">⚠ ข้อความในไฟล์นี้กลายเป็นภาพแล้ว ไม่สามารถคัดลอก/ค้นหาข้อความได้อีก</p>' : '';
-const sizeNote = reductionNum < 0 ? `<p style="color:#d93025;"><strong>หมายเหตุ:</strong> ไฟล์ใหญ่ขึ้นแทนที่จะเล็กลง (ไฟล์ต้นฉบับอาจถูกบีบอัดมาอยู่แล้ว)${mode === 'structure' ? ' ลองโหมด "บีบอัดรูปภาพ" แทน' : ''}</p>` : '';
+const modeLabel = mode === 'structure' ? 'โครงสร้างไฟล์ (ไม่เสียคุณภาพ)' : mode === 'images' ? 'บีบอัดรูปภาพในไฟล์' : 'แปลงทุกหน้าเป็นภาพ';
+const qualityLine = selectedPreset ? `<p><strong>คุณภาพ:</strong> ${selectedPreset.name} — JPEG ${Math.round(selectedPreset.quality * 100)}% / ${selectedPreset.dpi} DPI${compressGrayscale.checked ? ' • ขาวดำ' : ''}</p>` : '';
+const detailLine = stats.keptOriginalFile ? '' : mode === 'images'
+? `<p><strong>รูปภาพที่บีบอัด:</strong> ${stats.imagesCompressed || 0} จาก ${stats.imagesTotal || 0} รูป</p>`
+: mode === 'image' && stats.pagesKeptOriginal ? `<p><strong>หน้าที่คงต้นฉบับไว้:</strong> ${stats.pagesKeptOriginal} จาก ${stats.pagesTotal} หน้า (แปลงเป็นภาพแล้วใหญ่กว่าเดิม)</p>` : '';
+const rasterized = mode === 'image' && !stats.keptOriginalFile && (stats.pagesTotal || 0) > (stats.pagesKeptOriginal || 0);
+const warnLine = rasterized ? '<p style="color:#d93025; font-size:13px; margin-top:6px;">⚠ ข้อความในหน้าที่แปลงเป็นภาพ ไม่สามารถคัดลอก/ค้นหาข้อความได้อีก</p>' : '';
+const sizeNote = stats.keptOriginalFile ? `<p style="color:#b54708;"><strong>หมายเหตุ:</strong> บีบอัดเพิ่มไม่ได้แล้ว — ไฟล์ที่ได้คือไฟล์ต้นฉบับ (ขนาดเท่าเดิม)${mode === 'structure' ? ' ลองโหมด "บีบอัดรูปภาพในไฟล์" แทน' : ''}</p>` : '';
 const resultDiv = document.createElement('div');
 resultDiv.innerHTML = `
 <p><strong>โหมด:</strong> ${modeLabel}</p>
 ${qualityLine}
+${detailLine}
 <p><strong>ขนาดเดิม:</strong> ${formatSize(originalSize)}</p>
 <p><strong>ขนาดหลังบีบอัด:</strong> ${formatSize(compressedSize)}</p>
 <p><strong>${reductionNum >= 0 ? 'ลดลง' : 'เพิ่มขึ้น'}:</strong> ${reductionAbs}%</p>
@@ -6452,7 +6732,7 @@ const I18N_EN = {
 "ไม่สามารถแปลงภาพหน้านี้ได้": "Unable to convert this page image",
 "กำลังบีบอัด...": "Compressing...", "โครงสร้างไฟล์ (ไม่เสียคุณภาพ)": "File structure (lossless)",
 "บีบอัดรูปภาพ": "Image compression", "คุณภาพ:": "Quality:", "โหมด:": "Mode:",
-"ขนาดเดิม:": "Original size:", "ขนาดหลังบีบอัด:": "Compressed size:", "ลดลง": "Reduced", "เพิ่มขึ้น": "Increased",
+"ขนาดเดิม:": "Original size:", "ขนาดหลังบีบอัด:": "Compressed size:", "ลดลง": "Reduced", "เพิ่มขึ้น": "Increased", "ลดลง:": "Reduced:", "เพิ่มขึ้น:": "Increased:",
 "⬇ ดาวน์โหลด PDF ที่บีบอัดแล้ว": "⬇ Download compressed PDF", "✅ บีบอัดเสร็จสิ้น": "✅ Compression complete",
 "รีเซ็ตการหมุนทั้งหมด": "Reset all rotations",
 "กรุณาเลือกอย่างน้อย 1 หน้าก่อนกดหมุนแบบหลายหน้า (หรือกด ⟲ ⟳ บนหน้านั้นโดยตรง)": "Select at least 1 page before using multi-page rotate (or click ⟲ ⟳ directly on that page)",
@@ -6535,6 +6815,21 @@ Object.assign(I18N_EN, {
   "ปรับภาพเอียง / ทำให้หน้าตรง": "Deskew / straighten page",
   "ตรวจจับอัตโนมัติ": "Auto detect",
   "▱ หน้าตรง": "▱ Straighten",
+  "บีบอัดรูปภาพในไฟล์ (แนะนำ — ข้อความยังค้นหา/คัดลอกได้)": "Compress images in the file (recommended — text stays searchable/copyable)",
+  "แปลงทุกหน้าเป็นภาพ (สำหรับไฟล์สแกน — ข้อความจะค้นหาไม่ได้)": "Convert every page to an image (for scans — text will not be searchable)",
+  "⚠ โหมดแปลงทุกหน้าเป็นภาพ ข้อความเดิมจะกลายเป็นภาพและไม่สามารถคัดลอก/ค้นหาได้อีก (หน้าที่แปลงแล้วใหญ่กว่าเดิมจะคงหน้าต้นฉบับไว้)": "⚠ Convert-to-image mode turns text into pictures that can no longer be copied or searched (pages that would get bigger keep the original page)",
+  "แปลงรูปเป็นโทนขาวดำ (Grayscale) — ไฟล์เล็กลงอีก เหมาะกับเอกสารสแกน": "Convert images to grayscale — smaller files, good for scanned documents",
+  "เอกสารสำคัญหรือไฟล์สแกนที่ต้องการรายละเอียดสูง": "Important documents or scans that need fine detail",
+  "ใช้งานทั่วไป — อ่านบนจอและพิมพ์ได้ชัด ไฟล์เล็กลงมาก": "General use — sharp on screen and in print, much smaller files",
+  "เหมาะกับ: ใช้งานทั่วไป — อ่านบนจอและพิมพ์ได้ชัด ไฟล์เล็กลงมาก": "Best for: General use — sharp on screen and in print, much smaller files",
+  "กำลังวิเคราะห์รูปภาพในไฟล์...": "Analyzing images in the file...",
+  "บีบอัดรูปภาพในไฟล์": "Compress images in the file",
+  "แปลงทุกหน้าเป็นภาพ": "Convert pages to images",
+  "รูปภาพที่บีบอัด:": "Images compressed:",
+  "หน้าที่คงต้นฉบับไว้:": "Pages kept as original:",
+  "⚠ ข้อความในหน้าที่แปลงเป็นภาพ ไม่สามารถคัดลอก/ค้นหาข้อความได้อีก": "⚠ Text on pages converted to images can no longer be copied or searched",
+  "บีบอัดเพิ่มไม่ได้แล้ว — ไฟล์ที่ได้คือไฟล์ต้นฉบับ (ขนาดเท่าเดิม)": "Cannot be compressed further — the result is the original file (same size)",
+  "บีบอัดเพิ่มไม่ได้แล้ว — ไฟล์ที่ได้คือไฟล์ต้นฉบับ (ขนาดเท่าเดิม) ลองโหมด \"บีบอัดรูปภาพในไฟล์\" แทน": "Cannot be compressed further — the result is the original file (same size). Try \"Compress images in the file\" instead",
   "ย้ายไปก่อนหน้า": "Move earlier",
   "ย้ายไปหน้าถัดไป": "Move later",
   "กรุณารอให้งานปัจจุบันเสร็จก่อน": "Please wait for the current task to finish",
@@ -6650,6 +6945,11 @@ if ((m = value.match(/^มีผลกับทุกไฟล์ (\d+) ไฟ�
 if ((m = value.match(/^เหมาะกับ: (.+)$/))) return `Best for: ${i18nExact(m[1])}`;
 if ((m = value.match(/^กำลังบีบอัดรูปภาพ หน้า (\d+)\/(\d+) — (.+) \((\d+) DPI, JPEG (\d+)%\)\.\.\.$/))) return `Compressing image page ${m[1]}/${m[2]} — ${i18nExact(m[3])} (${m[4]} DPI, JPEG ${m[5]}%)...`;
 if ((m = value.match(/^(.+) — JPEG (\d+)% \/ (\d+) DPI$/))) return `${i18nExact(m[1])} — JPEG ${m[2]}% / ${m[3]} DPI`;
+if ((m = value.match(/^(.+) — JPEG (\d+)% \/ (\d+) DPI • ขาวดำ$/))) return `${i18nExact(m[1])} — JPEG ${m[2]}% / ${m[3]} DPI • Grayscale`;
+if ((m = value.match(/^(รวมไฟล์แล้ว — )?กำลังบีบอัดรูปภาพในไฟล์ (\d+)\/(\d+) — (.+) \((\d+) DPI, JPEG (\d+)%\)\.\.\.$/))) return `${m[1] ? 'Merged — c' : 'C'}ompressing embedded image ${m[2]}/${m[3]} — ${i18nExact(m[4])} (${m[5]} DPI, JPEG ${m[6]}%)...`;
+if ((m = value.match(/^(\d+) จาก (\d+) รูป$/))) return `${m[1]} of ${m[2]} images`;
+if ((m = value.match(/^(\d+) จาก (\d+) หน้า \(แปลงเป็นภาพแล้วใหญ่กว่าเดิม\)$/))) return `${m[1]} of ${m[2]} pages (the image version was larger)`;
+if ((m = value.match(/^✅ รวมและบีบอัดสำเร็จ: (\d+) ไฟล์, (\d+) หน้า • บีบอัดเพิ่มไม่ได้แล้ว ใช้ไฟล์ที่รวมแล้วตามเดิม \((.+)\)$/))) return `✅ Merge complete: ${m[1]} files, ${m[2]} pages • could not compress further, kept the merged file (${m[3]})`;
 if ((m = value.match(/^ไฟล์: (.+) \((\d+) หน้า\) — ยังไม่มีการหมุน$/))) return `File: ${m[1]} (${m[2]} pages) — no rotation yet`;
 if ((m = value.match(/^เตรียมหมุน (\d+) หน้า — กด "หมุนและดาวน์โหลด PDF" เพื่อบันทึก$/))) return `Ready to rotate ${m[1]} pages — click "Save rotated PDF" to save`;
 if ((m = value.match(/^เลือก (\d+)\/(\d+) หน้า \(ใช้กับปุ่มหมุนแบบหลายหน้า\) — หรือกด ⟲ ⟳ บนแต่ละหน้าโดยตรง$/))) return `Selected ${m[1]}/${m[2]} pages (for multi-page rotate) — or click ⟲ ⟳ directly on each page`;
@@ -6884,7 +7184,9 @@ jpegScaleSelect.addEventListener('change', () => savePrefs({ jpegScale: jpegScal
 (function restorePrefs() {
 const p = loadPrefs();
 if (p.jpegScale) jpegScaleSelect.value = p.jpegScale;
-if (p.compressLevel) { compressLevelSelect.value = p.compressLevel; compressUpdateQualityInfo(); }
+if (p.compressLevel && COMPRESS_LEVELS[p.compressLevel]) { compressLevelSelect.value = p.compressLevel; compressUpdateQualityInfo(); }
+else if (p.compressLevel === 'maximum') { compressLevelSelect.value = 'high'; compressUpdateQualityInfo(); }
+if (p.compressGray === '1') compressGrayscale.checked = true;
 if (p.compressMode) {
 const radio = document.querySelector(`input[name="compress-mode"][value="${p.compressMode}"]`);
 if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
