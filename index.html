@@ -1224,19 +1224,19 @@ input, select, textarea { font-size: 16px; }
 <div id="merge-compress-options" class="merge-compress-options" hidden>
 <div class="merge-compress-mode-row">
 <label>
-<input type="radio" name="merge-compress-mode" id="merge-compress-mode-structure" value="structure" checked>
-โครงสร้างไฟล์ (เร็ว, ไม่เสียคุณภาพ)
+<input type="radio" name="merge-compress-mode" id="merge-compress-mode-images" value="images" checked>
+บีบอัดรูปภาพในไฟล์ (แนะนำ — ข้อความยังค้นหา/คัดลอกได้)
 </label>
 <label>
-<input type="radio" name="merge-compress-mode" id="merge-compress-mode-images" value="images">
-บีบอัดรูปภาพในไฟล์ (แนะนำ — ข้อความยังค้นหา/คัดลอกได้)
+<input type="radio" name="merge-compress-mode" id="merge-compress-mode-structure" value="structure">
+โครงสร้างไฟล์ (เร็ว, ไม่เสียคุณภาพ)
 </label>
 <label>
 <input type="radio" name="merge-compress-mode" id="merge-compress-mode-image" value="image">
 แปลงทุกหน้าเป็นภาพ (สำหรับไฟล์สแกน — ข้อความจะค้นหาไม่ได้)
 </label>
 </div>
-<div id="merge-compress-image-options" style="display:none;">
+<div id="merge-compress-image-options" style="display:block;">
 <div class="compress-quality-panel">
 <div class="compress-quality-field">
 <label for="merge-compress-level">ระดับคุณภาพการบีบอัด</label>
@@ -3372,7 +3372,10 @@ page.setRotation(PDFLib.degrees(newAngle));
 mergedPdf.addPage(page);
 });
 }
-const mergedPdfBytes = await mergedPdf.save();
+mergeStatus.textContent = 'กำลังรวมรูปและฟอนต์ที่ซ้ำกัน...';
+const dedupe = pdfDedupeObjects(mergedPdf);
+const dedupeSummary = dedupe.removed ? ` • ลบรูปและฟอนต์ที่ซ้ำกัน ${dedupe.removed} รายการ (เล็กลงราว ${formatSize(dedupe.savedBytes)})` : '';
+const mergedPdfBytes = await mergedPdf.save({ useObjectStreams: true });
 const mergedSize = mergedPdfBytes.length;
 let finalPdfBytes = mergedPdfBytes;
 let compressionSummary = '';
@@ -3400,8 +3403,8 @@ mergeDownloadLink.href = url;
 mergeDownloadLink.download = mergeCompressEnabled.checked ? 'merged-compressed.pdf' : 'merged.pdf';
 mergeDownloadLink.style.display = 'block';
 mergeStatus.textContent = mergeCompressEnabled.checked
-? `✅ รวมและบีบอัดสำเร็จ: ${mergeState.files.length} ไฟล์, ${totalPages} หน้า${compressionSummary}`
-: `✅ รวมไฟล์สำเร็จ: ${mergeState.files.length} ไฟล์, ${totalPages} หน้า`;
+? `✅ รวมและบีบอัดสำเร็จ: ${mergeState.files.length} ไฟล์, ${totalPages} หน้า${compressionSummary}${dedupeSummary}`
+: `✅ รวมไฟล์สำเร็จ: ${mergeState.files.length} ไฟล์, ${totalPages} หน้า${dedupeSummary}`;
 showToast('รวม PDF สำเร็จ', 'success');
 } catch (error) {
 console.error(error);
@@ -4570,6 +4573,51 @@ try { await renderDoc.destroy(); } catch (_) {}
 }
 if (out.length >= input.length) { stats.keptOriginalFile = true; return input; }
 return out;
+}
+
+// Merged files often carry the same logo, font or page template many times over.
+// Keep one copy of every identical stream (and of the font/graphics-state objects that then become identical).
+function pdfDedupeObjects(doc) {
+const { PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFStream } = PDFLib, N = k => PDFName.of(k), ctx = doc.context;
+const dictTypes = new Set(['Font', 'FontDescriptor', 'ExtGState', 'Encoding'].map(N));
+const skipStreamTypes = new Set(['XRef', 'ObjStm'].map(N));
+const LENGTH = N('Length'), TYPE = N('Type');
+const fnv = b => { let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 16777619); } return h >>> 0; };
+const same = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+const dictKey = d => d.entries().filter(([k]) => k !== LENGTH).map(([k, v]) => k.toString() + ' ' + v.toString()).join('\n');
+const contentsOf = s => s instanceof PDFRawStream ? s.contents : typeof s.getContents === 'function' ? s.getContents() : null;
+let removed = 0, savedBytes = 0;
+for (let pass = 0; pass < 6; pass++) {
+const seen = new Map(), repl = new Map(), dupRefs = [];
+for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+let key, bytes = null;
+if (obj instanceof PDFStream) {
+if (skipStreamTypes.has(obj.dict.get(TYPE))) continue;
+bytes = contentsOf(obj);
+if (!bytes || bytes.length < 64) continue;
+key = 's' + bytes.length + ':' + fnv(bytes) + ':' + dictKey(obj.dict);
+} else if (obj instanceof PDFDict) {
+if (!dictTypes.has(obj.get(TYPE))) continue;
+key = 'd' + dictKey(obj);
+} else if (obj instanceof PDFArray) {
+if (obj.size() < 4) continue;
+key = 'a' + obj.toString();
+} else continue;
+const list = seen.get(key), hit = list && list.find(c => !bytes || same(c.bytes, bytes));
+if (hit) { repl.set(ref.toString(), hit.ref); dupRefs.push(ref); if (bytes) savedBytes += bytes.length; }
+else if (list) list.push({ ref, bytes }); else seen.set(key, [{ ref, bytes }]);
+}
+if (!repl.size) break;
+const swap = v => v instanceof PDFRef ? repl.get(v.toString()) : undefined;
+const fix = o => {
+if (o instanceof PDFDict) { for (const [k, v] of o.entries()) { const r = swap(v); if (r) o.set(k, r); else fix(v); } }
+else if (o instanceof PDFArray) { for (let i = 0; i < o.size(); i++) { const v = o.get(i), r = swap(v); if (r) o.set(i, r); else fix(v); } }
+};
+for (const [, obj] of ctx.enumerateIndirectObjects()) fix(obj instanceof PDFStream ? obj.dict : obj);
+dupRefs.forEach(ref => ctx.delete(ref));
+removed += dupRefs.length;
+}
+return { removed, savedBytes };
 }
 
 function compressUpdateUI() {
@@ -6815,6 +6863,7 @@ Object.assign(I18N_EN, {
   "ปรับภาพเอียง / ทำให้หน้าตรง": "Deskew / straighten page",
   "ตรวจจับอัตโนมัติ": "Auto detect",
   "▱ หน้าตรง": "▱ Straighten",
+  "กำลังรวมรูปและฟอนต์ที่ซ้ำกัน...": "Removing duplicate images and fonts...",
   "บีบอัดรูปภาพในไฟล์ (แนะนำ — ข้อความยังค้นหา/คัดลอกได้)": "Compress images in the file (recommended — text stays searchable/copyable)",
   "แปลงทุกหน้าเป็นภาพ (สำหรับไฟล์สแกน — ข้อความจะค้นหาไม่ได้)": "Convert every page to an image (for scans — text will not be searchable)",
   "⚠ โหมดแปลงทุกหน้าเป็นภาพ ข้อความเดิมจะกลายเป็นภาพและไม่สามารถคัดลอก/ค้นหาได้อีก (หน้าที่แปลงแล้วใหญ่กว่าเดิมจะคงหน้าต้นฉบับไว้)": "⚠ Convert-to-image mode turns text into pictures that can no longer be copied or searched (pages that would get bigger keep the original page)",
@@ -6903,6 +6952,7 @@ function i18nDynamic(value) {
 if (!value || !i18nThaiPattern.test(value)) return value;
 if (Object.prototype.hasOwnProperty.call(I18N_EN, value)) return I18N_EN[value];
 let m;
+if ((m = value.match(/^(.+) • ลบรูปและฟอนต์ที่ซ้ำกัน (\d+) รายการ \(เล็กลงราว (.+)\)$/))) return `${i18nDynamic(m[1])} • removed ${m[2]} duplicate images/fonts (about ${m[3]} smaller)`;
 if ((m = value.match(/^\((\d+) ไฟล์, (\d+) หน้า\)$/))) return `(${m[1]} files, ${m[2]} pages)`;
 if ((m = value.match(/^พร้อมรวมไฟล์ (\d+) ไฟล์ รวม (\d+) หน้า$/))) return `Ready to merge ${m[1]} files, ${m[2]} pages`;
 if ((m = value.match(/^กำลังประมวลผล: (.+) \((\d+) หน้า\)$/))) return `Processing: ${m[1]} (${m[2]} pages)`;
