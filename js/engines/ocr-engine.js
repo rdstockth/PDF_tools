@@ -4,7 +4,7 @@
  * -> second recognizer for loopless Thai fonts (rec2.onnx) -> ๕/๙ judge (judge9.onnx)
  * -> Thai canonical form. Settings follow the model's config.json + det.yml (v2.2.1).
  * Added in this app: every doubtful line is read by both recognizers and settled with the browser's Thai dictionary,
- * short boxes are re-read repeated, lone numbers in table columns are recovered, tables are found from boxes and lines.
+ * C/G/E and V/W are looked at once more by a judge of their own (letterPass), short boxes are re-read repeated, lone numbers in table columns are recovered, tables are found from boxes and lines.
  * Also ported: 90/180° page orientation, column-by-column reading order (XY-cut with the
  * prose/list tests), floating-mark re-attachment and optional phone-photo dewarping
  * (dewarp_mask.onnx page mask + PaddlePaddle UVDoc, downloaded only when turned on). */
@@ -221,6 +221,13 @@ const createOpenThaiOCR = () => {
           opts,
         ).catch((e) => {
           console.warn('symbols:', e);
+          return null;
+        });
+        m.letters = await o.InferenceSession.create(
+          Uint8Array.from(atob(ABC.net), (c) => c.charCodeAt(0)),
+          opts,
+        ).catch((e) => {
+          console.warn('letters:', e);
           return null;
         });
         chars = [''].concat(dict, [' ']);
@@ -1849,12 +1856,13 @@ const createOpenThaiOCR = () => {
     };
     const seen = at.map(frame),
       lines = seen.map((b) => recLine(page, b, 0)),
-      finds = await spot(lines);
+      finds = await spot(lines),
+      letters = await dropLetterFinds(page, seen, finds);
     // a short box that reads badly and shows no symbol is looked at once more, a little closer and from a little further off
     const odd = at
       .map((i, k) => k)
       .filter(
-        (k) => !finds[k].length && rec[at[k]].conf < 0.75 && rec[at[k]].text.trim().length <= 2 && quadSize(boxes[at[k]])[0] < 2 * med,
+        (k) => !finds[k].length && !letters.has(k) && rec[at[k]].conf < 0.75 && rec[at[k]].text.trim().length <= 2 && quadSize(boxes[at[k]])[0] < 2 * med,
       );
     if (odd.length) {
       const near = [-0.14, 0.16].map((f) =>
@@ -2270,6 +2278,365 @@ const createOpenThaiOCR = () => {
         }
       });
     }
+  }
+
+  // ---------- C G E and V W ----------
+  // The recognizers see a line squeezed to 48 rows, where the bar of a G or the middle of a W is a pixel or two, and no
+  // dictionary helps in a code such as GCE-40W. A small network trained for this app looks at each of these letters by
+  // itself, cut out of the page as a piece of ink, and says which of them it is, or that it is none of them.
+  const ABC = {
+    net: OCR_LETTER_MODEL,
+    classes: ['', 'C', 'G', 'E', 'e', 'V', 'W'],
+    height: 64, // rows of the line image the letters are cut from
+    side: 32, // the network's input
+    fill: 28, // the longer side of a letter in it
+    cut: 150, // darker than this is ink
+    min: 0.8, // the judge must be this certain to overrule the recognizers
+    gain: 2.2, // and by this much more certain (log) than of their letter; the surer they are, the more it takes
+    cutMin: 0.95, // the same for a letter cut from its neighbours: part of it may be gone
+    cutGain: 3.5,
+    join: 0.95, // VV -> W
+    veto: 0.9, // a letter this certain is no symbol
+    doubt: 0.6, // from here on the letter is at least offered for checking
+  };
+  const ABC_GROUP = { C: 'CGEe', G: 'CGEe', E: 'CGEe', c: 'CGEe', e: 'CGEe', V: 'VW', W: 'VW', v: 'VW', w: 'VW' };
+  // The letter to write for a shape: C, V and W look the same in both cases, so the case that was read stays.
+  const abcChar = (shape, was) => ('CVW'.includes(shape) && was === was.toLowerCase() ? shape.toLowerCase() : shape);
+  // The pieces of ink (8-connected) of a line image that are the size of a letter: { ids, x0, x1, y0, y1 }, ends included.
+  // What broke off a letter (the bar of a G, an arm of an E) stands within its width and goes with it.
+  function inkPieces(g, w, h) {
+    const id = new Int32Array(w * h),
+      stack = [],
+      all = [],
+      list = [];
+    for (let i = 0; i < id.length; i++) {
+      if (id[i] || g[i] >= ABC.cut) continue;
+      const n = all.length + 1,
+        p = { ids: [n], x0: w, x1: 0, y0: h, y1: 0, n: 0 };
+      all.push(p);
+      id[i] = n;
+      stack.push(i);
+      while (stack.length) {
+        const k = stack.pop(),
+          x = k % w,
+          y = (k - x) / w;
+        p.n++;
+        if (x < p.x0) p.x0 = x;
+        if (x > p.x1) p.x1 = x;
+        if (y < p.y0) p.y0 = y;
+        if (y > p.y1) p.y1 = y;
+        for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++)
+          for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) {
+            const o = v * w + u;
+            if (!id[o] && g[o] < ABC.cut) {
+              id[o] = n;
+              stack.push(o);
+            }
+          }
+      }
+    }
+    all.sort((p, q) => q.n - p.n);
+    for (const p of all) {
+      const c = (p.x0 + p.x1) / 2,
+        q = list.find(({ box: [a, b, t, d] }) => {
+          const slack = 0.35 * (d - t);
+          return c >= a - 1 && c <= b + 1 && p.x1 - p.x0 <= 1.1 * (b - a) && p.y0 >= t - slack && p.y1 <= d + slack;
+        });
+      if (!q) {
+        if (p.y1 - p.y0 >= 13 && p.x1 - p.x0 >= 4) list.push({ ...p, box: [p.x0, p.x1, p.y0, p.y1] });
+      } else if (p.n >= Math.max(6, 0.03 * q.n)) {
+        q.ids.push(...p.ids);
+        q.x0 = Math.min(q.x0, p.x0);
+        q.x1 = Math.max(q.x1, p.x1);
+        q.y0 = Math.min(q.y0, p.y0);
+        q.y1 = Math.max(q.y1, p.y1);
+      }
+    }
+    return { id, list };
+  }
+  // Letters that touch are one piece of ink. It is cut along the lightest way from top to bottom between their places (at).
+  function slicePiece({ g, id, w }, p, at) {
+    const rows = p.y1 - p.y0 + 1,
+      cuts = [];
+    for (let i = 0; i + 1 < at.length; i++) {
+      const m = (at[i] + at[i + 1]) / 2,
+        r = Math.max(3, Math.min(12, 0.45 * (at[i + 1] - at[i]))),
+        lo = Math.max(p.x0, Math.ceil(m - r)),
+        n = Math.min(p.x1, Math.floor(m + r)) - lo + 1;
+      if (n < 2) return null;
+      const sum = new Float32Array(rows * n),
+        from = new Int8Array(rows * n);
+      for (let y = 0; y < rows; y++)
+        for (let x = 0; x < n; x++) {
+          let best = 0;
+          if (y) {
+            const up = (y - 1) * n + x;
+            best = sum[up];
+            if (x && sum[up - 1] + 0.02 < best) {
+              best = sum[up - 1] + 0.02;
+              from[y * n + x] = -1;
+            }
+            if (x + 1 < n && sum[up + 1] + 0.02 < best) {
+              best = sum[up + 1] + 0.02;
+              from[y * n + x] = 1;
+            }
+          }
+          sum[y * n + x] = best + (255 - g[(p.y0 + y) * w + lo + x]) / 255 + 0.004 * Math.abs(lo + x - m);
+        }
+      let x = 0;
+      for (let k = 1; k < n; k++) if (sum[(rows - 1) * n + k] < sum[(rows - 1) * n + x]) x = k;
+      const cut = new Int32Array(rows);
+      for (let y = rows - 1; y >= 0; y--) {
+        cut[y] = lo + x;
+        x += from[y * n + x];
+      }
+      cuts.push(cut);
+    }
+    const mine = new Set(p.ids),
+      base = id.reduce((a, v) => Math.max(a, v), 0) + 1,
+      out = at.map((v, i) => ({ ids: [base + i], x0: w, x1: 0, y0: p.y1, y1: 0, sliced: true }));
+    for (let y = 0; y < rows; y++)
+      for (let x = p.x0; x <= p.x1; x++) {
+        const o = (p.y0 + y) * w + x;
+        if (!mine.has(id[o])) continue;
+        let k = 0;
+        while (k < cuts.length && x > cuts[k][y]) k++;
+        if (k < cuts.length && x === cuts[k][y]) {
+          id[o] = 0;
+          continue;
+        }
+        const q = out[k];
+        id[o] = q.ids[0];
+        q.x0 = Math.min(q.x0, x);
+        q.x1 = Math.max(q.x1, x);
+        q.y0 = Math.min(q.y0, p.y0 + y);
+        q.y1 = Math.max(q.y1, p.y0 + y);
+      }
+    return out.filter((q) => q.y1 - q.y0 >= 13 && q.x1 - q.x0 >= 4);
+  }
+  // One piece of ink, without its neighbours, in the middle of a side x side image: 0 = paper, 1 = ink.
+  function pieceImage({ g, id, w, h }, p) {
+    const x0 = Math.max(0, p.x0 - 1),
+      y0 = Math.max(0, p.y0 - 1),
+      gw = Math.min(w - 1, p.x1 + 1) - x0 + 1,
+      gh = Math.min(h - 1, p.y1 + 1) - y0 + 1,
+      cut = new Float32Array(gw * gh),
+      mine = (x, y) => x >= x0 && y >= y0 && x < x0 + gw && y < y0 + gh && p.ids.includes(id[y * w + x]);
+    for (let y = y0; y < y0 + gh; y++)
+      for (let x = x0; x < x0 + gw; x++) {
+        let near = mine(x, y);
+        if (!near && !id[y * w + x]) for (let k = 0; k < 9 && !near; k++) near = mine(x + (k % 3) - 1, y + Math.floor(k / 3) - 1);
+        if (near) cut[(y - y0) * gw + x - x0] = 255 - g[y * w + x];
+      }
+    const px = (x, y) => (x < 0 || y < 0 || x >= gw || y >= gh ? 0 : cut[y * gw + x]),
+      S = ABC.side,
+      k = ABC.fill / Math.max(gw, gh),
+      n = Math.max(1, Math.min(4, Math.round(1 / k))),
+      out = new Float32Array(S * S);
+    for (let v = 0; v < S; v++)
+      for (let u = 0; u < S; u++) {
+        let sum = 0;
+        for (let j = 0; j < n; j++)
+          for (let i = 0; i < n; i++) {
+            const x = (u + (i + 0.5) / n - S / 2) / k + gw / 2 - 0.5,
+              y = (v + (j + 0.5) / n - S / 2) / k + gh / 2 - 0.5,
+              a = Math.floor(x),
+              b = Math.floor(y),
+              fx = x - a,
+              fy = y - b;
+            sum += (px(a, b) * (1 - fx) + px(a + 1, b) * fx) * (1 - fy) + (px(a, b + 1) * (1 - fx) + px(a + 1, b + 1) * fx) * fy;
+          }
+        out[v * S + u] = sum / (n * n * 255);
+      }
+    return out;
+  }
+  // The ink of a line box, cut a little larger than the box: boxes stand tight around capitals and may cut through a letter
+  // at their end. Where much of the ink still runs into the edge above or below, more is taken. x() takes a place in the box (0..1) to a column of the image, back() takes it back; whole() is false for
+  // ink that runs into the edge.
+  function inkLine(page, b) {
+    let ink = null;
+    for (const fy of [0.15, 0.4]) {
+      ink = inkFrame(page, b, fy);
+      if (ink.list.filter((p) => p.y0 === 0 || p.y1 === ink.h - 1).length <= 0.2 * ink.list.length) break;
+    }
+    return ink;
+  }
+  function inkFrame(page, b, fy) {
+    const [cw, ch] = quadSize(b),
+      fx = (0.3 * ch) / cw,
+      h = ABC.height,
+      w = Math.ceil((h * cw * (1 + 2 * fx)) / (ch * (1 + 2 * fy))),
+      // the corner p, moved away from its neighbours along the line (q) and across it (r)
+      out = (p, q, r) => [0, 1].map((k) => p[k] - (q[k] - p[k]) * fx - (r[k] - p[k]) * fy),
+      quad = [out(b[0], b[1], b[3]), out(b[1], b[0], b[2]), out(b[2], b[3], b[1]), out(b[3], b[2], b[0])],
+      g = flatten(warp(page, quad, w, h, cw * (1 + 2 * fx), ch * (1 + 2 * fy)), w, h),
+      { id, list } = inkPieces(g, w, h),
+      edge = (h * fy) / (1 + 2 * fy);
+    return {
+      g,
+      w,
+      h,
+      id,
+      list: list.filter((p) => p.y0 + p.y1 > 2 * edge && p.y0 + p.y1 < 2 * (h - edge)), // not the lines above and below
+      x: (v) => ((v + fx) / (1 + 2 * fx)) * w,
+      back: (x) => Math.min(1, Math.max(0, (x / w) * (1 + 2 * fx) - fx)),
+      whole: (p) => p.x0 > 0 && p.y0 > 0 && p.x1 < w - 1 && p.y1 < h - 1,
+    };
+  }
+  // The judge's opinion of each image: a probability for every class.
+  async function judgeLetters(images) {
+    const S = ABC.side,
+      N = ABC.classes.length,
+      res = [];
+    for (let b = 0; b < images.length; b += 128) {
+      const part = images.slice(b, b + 128),
+        x = new Float32Array(part.length * S * S);
+      part.forEach((im, n) => x.set(im, n * S * S));
+      const { data } = await run('letters', x, [part.length, 1, S, S]);
+      part.forEach((im, n) => res.push((shape) => data[n * N + ABC.classes.indexOf(shape)]));
+    }
+    return res;
+  }
+  // Which piece of ink each character stands for: the two must be nearest to each other. `at` holds the characters'
+  // columns; the recognizers speak up a little late, by how much is taken from the line itself. Where several characters
+  // fall on one piece it is cut between them first, unless they are a W read as two V or ink beside it was left over.
+  function pairUp(ink, at, text) {
+    let list = ink.list,
+      mid;
+    const see = (l) => {
+        list = l;
+        mid = l.map((p) => (p.x0 + p.x1) / 2);
+      },
+      nearest = (v, all) => {
+        let k = -1;
+        for (let i = 0; i < all.length; i++) if (k < 0 || Math.abs(all[i] - v) < Math.abs(all[k] - v)) k = i;
+        return k;
+      },
+      pairs = (late) => {
+        const x = at.map((v) => v - late);
+        return x.map((v) => {
+          const j = nearest(v, mid);
+          return j >= 0 && Math.abs(v - mid[j]) <= (list[j].x1 - list[j].x0) / 2 + 6 ? { j, own: nearest(mid[j], x) } : null;
+        });
+      };
+    see(list.slice().sort((a, b) => a.x0 + a.x1 - b.x0 - b.x1));
+    let late = 5;
+    const off = [];
+    pairs(late).forEach((q, i) => {
+      if (q && q.own === i) off.push(at[i] - mid[q.j]);
+    });
+    if (off.length >= 4) late = Math.min(16, Math.max(-4, medianOf(off)));
+    const on = list.map((p) => at.map((v, i) => i).filter((i) => at[i] - late >= p.x0 - 1 && at[i] - late <= p.x1 + 1));
+    see(
+      [].concat(
+        ...list.map((p, j) => {
+          const n = on[j].length,
+            spare = (k) => list[k] && !on[k].length;
+          if (n < 2 || n > 7 || spare(j - 1) || spare(j + 1) || /^(VV|vv)$/.test(on[j].map((i) => text[i]).join(''))) return [p];
+          return (
+            slicePiece(
+              ink,
+              p,
+              on[j].map((i) => at[i] - late),
+            ) || [p]
+          );
+        }),
+      ),
+    );
+    return { list, pairs: pairs(late) };
+  }
+  // Takes out the finds of the symbol network that lie on one of these letters (a C is no ○, an E no ☐, the round side of
+  // a G no bracket) and tells which lines had any.
+  async function dropLetterFinds(page, boxes, finds) {
+    const hit = new Set();
+    if (!models.letters) return hit;
+    const jobs = [],
+      images = [];
+    finds.forEach((list, k) => {
+      if (!list.length) return;
+      const ink = inkLine(page, boxes[k]),
+        w = (CFG.rec.height * quadSize(boxes[k])[0]) / quadSize(boxes[k])[1];
+      for (const e of list) {
+        const a = ink.x((e.m - e.h) / w),
+          b = ink.x((e.m + e.h) / w),
+          p = ink.list.find((q) => Math.min(q.x1 + 1, b) - Math.max(q.x0, a) >= 0.6 * (b - a));
+        if (!p || !ink.whole(p)) continue;
+        jobs.push([k, e]);
+        images.push(pieceImage(ink, p));
+      }
+    });
+    (await judgeLetters(images)).forEach((p, n) => {
+      const [k, e] = jobs[n];
+      if (!ABC.classes.some((c) => c && p(c) >= ABC.veto)) return;
+      finds[k] = finds[k].filter((f) => f !== e);
+      hit.add(k);
+    });
+    return hit;
+  }
+  async function letterPass(page, boxes, rec, skip) {
+    if (!models.letters) return;
+    const jobs = [],
+      images = [];
+    for (let i = 0; i < rec.length; i++) {
+      const r = rec[i];
+      if (skip.has(i) || !/[CGEVWcevw]/.test(r.text)) continue;
+      const [cw, ch] = quadSize(boxes[i]),
+        letters = Array.from(r.text.replace(/ /g, ''));
+      if (ch < 6 || (ch >= 1.5 * cw && letters.length > 1)) continue;
+      const ink = inkLine(page, boxes[i]);
+      let list = ink.list,
+        chars = r.chars && r.chars.filter((c) => c[0] !== ' '),
+        pairs;
+      if (!list.length) continue;
+      if (chars)
+        ({ list, pairs } = pairUp(
+          ink,
+          chars.map((c) => ink.x((c[1] + c[2]) / 2)),
+          chars.map((c) => c[0]),
+        ));
+      else {
+        // a reading without places: only where every character has its own piece of ink
+        if (list.length !== letters.length || r.text !== letters.join('')) continue;
+        list.sort((a, b) => a.x0 + a.x1 - b.x0 - b.x1);
+        chars = r.chars = letters.map((c, k) => [c, ink.back(list[k].x0), ink.back(list[k].x1 + 1), r.conf, r.conf, 0, 0]);
+        pairs = chars.map((c, k) => ({ j: k, own: k }));
+      }
+      const thai = (c) => c && isThai(c[0]);
+      chars.forEach((c, k) => {
+        const q = pairs[k],
+          next = pairs[k + 1];
+        if (!q || !ABC_GROUP[c[0]] || !ink.whole(list[q.j]) || thai(chars[k - 1]) || thai(chars[k + 1])) return;
+        const twin = /^[Vv]$/.test(c[0]) && next && next.j === q.j && chars[k + 1][0] === c[0] && (q.own === k || q.own === k + 1);
+        if (q.own !== k && !twin) return;
+        jobs.push({ r, c, twin: twin ? chars[k + 1] : null, sliced: list[q.j].sliced });
+        images.push(pieceImage(ink, list[q.j]));
+      });
+    }
+    const touched = new Set();
+    (await judgeLetters(images)).forEach((p, n) => {
+      const { r, c, twin, sliced } = jobs[n],
+        was = c[0] === 'e' ? 'e' : c[0].toUpperCase(),
+        sure = c[4] == null ? c[3] : c[4],
+        top = Array.from(ABC_GROUP[c[0]]).reduce((a, s) => (p(s) > p(a) ? s : a));
+      if (twin) {
+        // one W read as two V
+        if (top !== 'W' || p('W') < ABC.join || !r.chars.includes(twin)) return;
+        c[2] = twin[2];
+        c[6] = twin[6];
+        r.chars.splice(r.chars.indexOf(twin), 1);
+      } else if (top === was) return;
+      else if (
+        p(top) < (sliced ? ABC.cutMin : ABC.min) ||
+        Math.log(p(top) / Math.max(p(was), 1e-6)) + 0.5 * Math.log((1.002 - sure) / Math.max(sure, 0.01)) < (sliced ? ABC.cutGain : ABC.gain)
+      ) {
+        if (p(top) >= ABC.doubt) c[4] = Math.min(sure, CFG.review - 0.01);
+        return;
+      }
+      c[0] = abcChar(top, c[0]);
+      c[3] = c[4] = p(top);
+      touched.add(r);
+    });
+    for (const r of touched) r.text = r.chars.map((c) => c[0]).join('');
   }
 
   // ---------- text ----------
@@ -3312,6 +3679,7 @@ const createOpenThaiOCR = () => {
     const final = pg.boxes,
       rec = pg.rec;
     await ninePass(page, final, rec, frag);
+    await letterPass(page, final, rec, frag);
     const hmed = final.length ? lineHeight(final) : 1;
     // quads are given twice: q on the upright page (canvas), src on the page as it came in; both 0..1
     const norm = (quad, w, h) => quad.map((p) => [p[0] / w, p[1] / h]);
