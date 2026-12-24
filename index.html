@@ -26,7 +26,7 @@
   --bad:#b3261e; --bad-soft:#fdeeec; --bad-line:#f0c0bb;
   --warn:#7d5200; --warn-soft:#fff3d3; --mark:#ffe9a3; --mark-ink:#4a3200;
   --a-white:#fff; --a-ink:#2740c2; --a-navy:#1c2a78; --a-line:#cdd5f0; --a-shade:rgba(26,33,64,.13);
-  --a-blue:#8ecbff; --a-peach:#ffb46e; --a-yellow:#ffd84f; --a-green:#7fdc9f; --a-pink:#ffa3b6; --a-teal:#2fa58c;
+  --a-blue:#8ecbff; --a-peach:#ffb46e; --a-yellow:#ffd84f; --a-green:#7fdc9f; --a-pink:#ffa3b6; --a-teal:#2fa58c; --a-lilac:#d3b6ff; --a-aqua:#6fdae6;
   --paper-shadow:0 1px 2px rgba(26,33,64,.16),0 3px 8px rgba(26,33,64,.08);
   --float-shadow:0 18px 50px rgba(26,33,64,.28);
   --scrim:rgba(20,27,66,.55);
@@ -46,6 +46,7 @@ body[data-tool=scan]{--paper:#cbf6fb;--paper-2:#b4ebf1}
 body[data-tool=compress]{--paper:#f0e8ff;--paper-2:#e4d9fb}
 body[data-tool=rotate]{--paper:#e2f5cd;--paper-2:#d2e9b8}
 body[data-tool=signature]{--paper:#ffe3e8;--paper-2:#fcd4da}
+body[data-tool=qr]{--paper:#fbe9fb;--paper-2:#f4d9f4}
 [data-tool-color=merge]{--c:#90ceff}
 [data-tool-color=split]{--c:#ffb46e}
 [data-tool-color=jpeg]{--c:#e7c537}
@@ -54,6 +55,7 @@ body[data-tool=signature]{--paper:#ffe3e8;--paper-2:#fcd4da}
 [data-tool-color=compress]{--c:#d3b6ff}
 [data-tool-color=rotate]{--c:#add871}
 [data-tool-color=signature]{--c:#ffa6b8}
+[data-tool-color=qr]{--c:#f0a4f0}
 /* ตอนทำงานกับไฟล์ พื้นจางลง ให้เอกสารเด่นกว่า */
 body[data-tool=merge]:has(.tab-content.active[data-loaded="1"]){--paper:#e5f5ff;--paper-2:#d3e9ff}
 body[data-tool=split]:has(.tab-content.active[data-loaded="1"]){--paper:#ffefe0;--paper-2:#fbe1cb}
@@ -85,6 +87,7 @@ html[data-theme=dark] body[data-tool][data-tool=scan]{--paper:#00303d;--paper-2:
 html[data-theme=dark] body[data-tool][data-tool=compress]{--paper:#2c2346;--paper-2:#372e54}
 html[data-theme=dark] body[data-tool][data-tool=rotate]{--paper:#1f2f1d;--paper-2:#2a3b26}
 html[data-theme=dark] body[data-tool][data-tool=signature]{--paper:#3c1f2d;--paper-2:#4a2a38}
+html[data-theme=dark] body[data-tool][data-tool=qr]{--paper:#2c1f33;--paper-2:#3c2d43}
 html[data-theme=dark] body[data-tool][data-tool=merge]:has(.tab-content.active[data-loaded="1"]){--paper:#16253b;--paper-2:#23334c}
 html[data-theme=dark] body[data-tool][data-tool=split]:has(.tab-content.active[data-loaded="1"]){--paper:#2b2222;--paper-2:#3b302f}
 html[data-theme=dark] body[data-tool][data-tool=jpeg]:has(.tab-content.active[data-loaded="1"]){--paper:#252521;--paper-2:#34332d}
@@ -215,7 +218,7 @@ button,label,select,summary{-webkit-tap-highlight-color:transparent;touch-action
 .btn-sm{min-height:34px;padding:4px 11px;font-size:14px}
 .btn-block{width:100%}
 .tools-btn{display:none;align-items:center;gap:8px;min-height:44px;padding:6px 14px;border:0;border-radius:var(--r);background:var(--desk-hover);color:#fff;font-weight:600;cursor:pointer}
-select,input[type=text],input[type=number],input[type=search]{width:100%;min-height:46px;padding:8px 13px;border:1.5px solid var(--line-strong);border-radius:var(--r);background:var(--sheet);color:var(--ink)}
+select,textarea,input:is([type=text],[type=number],[type=search],[type=email],[type=tel]){width:100%;min-height:46px;padding:8px 13px;border:1.5px solid var(--line-strong);border-radius:var(--r);background:var(--sheet);color:var(--ink)}
 select{cursor:pointer;appearance:none;-webkit-appearance:none;padding-right:36px;background:var(--sheet) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237280ad' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 6 4.500 4.500L12.500 6'/%3E%3C/svg%3E") right 12px center/16px no-repeat}
 select:disabled{opacity:.55;cursor:not-allowed}
 ::placeholder{color:var(--ink-2);opacity:.85}
@@ -564,6 +567,88 @@ html[data-theme=dark] .seg button[aria-checked=true]{background:var(--accent-sof
 .signature-thumb-label{font-size:13px;padding-top:5px;color:var(--ink-2)}
 #signature-placementCount{margin-left:auto;font-size:14px;color:var(--ink-2)}
 
+/* ---------- สร้าง QR Code ---------- */
+#qr-tab[data-mode=make] :is(.qr-read,.drop-zone),#qr-tab[data-mode=read] .qr-make{display:none!important}
+#qr-tab :is(#qr-type,#qr-mode)+.seg button{flex:1 1 auto;white-space:nowrap}
+.qr-mode .seg{max-width:440px;background:var(--paper-2)}
+.qr-mode .seg button{min-height:46px;font-size:15.5px;padding-inline:14px}
+#qr-tab[data-loaded="0"] .qr-mode{position:relative;z-index:2}
+#qr-tab[data-loaded="1"] .work{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto 1fr;align-items:start}
+#qr-tab[data-loaded="1"] .work>:is(.qr-make,.qr-read){grid-column:1/-1}
+#qr-tab[data-loaded="1"] .tool-intro{display:none}
+#qr-tab[data-loaded="1"] .tool-head{min-height:54px;flex-wrap:nowrap}
+#qr-tab .insp-body>.insp-stack{gap:20px}
+#qr-stage{align-self:stretch}
+/* โหมดอ่าน */
+.code-title{font-family:var(--display);font-size:19px;font-weight:700;line-height:1.4}
+.code-list{display:flex;flex-direction:column;gap:10px}
+.code-list:not(:empty)+.code-none{display:none}
+.code-none{color:var(--ink-2);font-size:14px}
+.code-item{--flag:#2740c2;padding:12px 14px 14px;border:1.5px solid var(--line);border-radius:14px;display:flex;flex-direction:column;gap:9px;animation:arrive .35s cubic-bezier(.3,1.3,.5,1)}
+.code-item header{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px}
+.code-item header strong{font-weight:600;white-space:nowrap}
+.code-item header small{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink-2)}
+.code-item .flag{border-radius:11px;box-shadow:none;min-width:22px;padding:0 6px}
+.code-text{font-size:17px;font-weight:600;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap;max-height:9.2em;overflow:auto}
+.code-item dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;line-height:1.5}
+.code-item dt{font-size:14px;color:var(--ink-2)}
+.code-item dd{font-weight:600;overflow-wrap:anywhere}
+.code-item a.chip{text-decoration:none}
+.code-doubt{padding:7px 11px;border-radius:9px;background:var(--warn-soft);color:var(--warn);font-size:13.5px;line-height:1.45}
+.code-shots{display:grid;gap:22px}
+.code-shots:empty{display:none}
+.code-shots.lots{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.code-shot{min-width:0;display:flex;flex-direction:column;align-items:center;gap:9px}
+.code-photo{position:relative;width:min(100%,calc((100vh - 200px)*var(--ar)));aspect-ratio:var(--ar);box-shadow:var(--paper-shadow);background:#fff}
+.lots .code-photo{width:min(100%,calc(300px*var(--ar)))}
+.lots .code-shot{justify-content:flex-end}
+.code-photo canvas{display:block;width:100%;height:100%}
+.code-photo svg,#qr-marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.code-photo polygon,#qr-marks polygon{fill:rgba(39,64,194,.16);stroke:#2740c2;stroke-width:3.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#qr-marks polygon{fill:rgba(255,216,79,.25);stroke:#ffd84f;stroke-width:4}
+.code-photo circle,#qr-marks circle{fill:#2740c2;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}
+.code-photo text,#qr-marks text{fill:#fff;font-weight:700;text-anchor:middle}
+.code-shot figcaption{max-width:100%;font-size:14px;color:var(--ink-2);text-align:center;overflow-wrap:anywhere;line-height:1.5}
+.code-shot figcaption b{display:block;font-weight:600;color:var(--bad)}
+.qr-camera{position:relative;justify-self:center;width:min(100%,calc((100vh - 190px)*var(--ar,1.5)));aspect-ratio:var(--ar,1.5);border-radius:24px;overflow:hidden;background:#10183f}
+#qr-video{display:block;width:100%;height:100%}
+.cam-frame{position:absolute;inset:14% 12% 22%;border-radius:22px;pointer-events:none;background:linear-gradient(#fff,#fff) 0 0/34px 4px,linear-gradient(#fff,#fff) 0 0/4px 34px,linear-gradient(#fff,#fff) 100% 0/34px 4px,linear-gradient(#fff,#fff) 100% 0/4px 34px,linear-gradient(#fff,#fff) 0 100%/34px 4px,linear-gradient(#fff,#fff) 0 100%/4px 34px,linear-gradient(#fff,#fff) 100% 100%/34px 4px,linear-gradient(#fff,#fff) 100% 100%/4px 34px;background-repeat:no-repeat;opacity:.85}
+.cam-actions{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px}
+.cam-actions .btn{border-color:transparent;box-shadow:0 2px 10px rgba(16,24,63,.4)}
+.cam-last{position:absolute;left:14px;right:14px;top:14px;width:fit-content;max-width:calc(100% - 28px);margin:auto;display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;border:0;border-radius:22px;background:#17593a;color:#fff;font-weight:600;cursor:pointer}
+.cam-last span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qr-form{display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:20px;background:var(--sheet);box-shadow:var(--paper-shadow)}
+.qr-form textarea{display:block;resize:vertical;min-height:72px;line-height:1.55}
+.qr-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:end}
+.qr-fields .wide,.qr-fields .insp-note{grid-column:1/-1}
+.qr-fields .check{min-height:46px;align-items:center}.qr-fields .check input{margin:0}
+.qr-count{font-size:14px;color:var(--ink-2)}
+.qr-count.over{color:var(--bad);font-weight:550}
+.qr-count:empty{display:none}
+.qr-stage{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:300px;padding:20px;border-radius:28px;background:var(--paper-2)}
+.qr-stage[data-state=empty] .qr-view,.qr-stage[data-state=ready] .qr-empty{display:none}
+.qr-view{width:min(100%,clamp(210px,calc(100vh - 440px),440px));box-shadow:var(--paper-shadow)}
+.app:has([data-pane=text][hidden]) .qr-view{width:min(100%,clamp(210px,calc(100vh - 530px),440px))}
+.qr-view canvas{display:block;width:100%;height:auto}
+.qr-empty{width:100%;text-align:center;color:var(--ink-2);display:flex;flex-direction:column;align-items:center;gap:18px}
+#qr-tab .qr-empty .upload-icon{display:block;width:min(100%,400px)}
+.qr-empty .art{max-height:min(38vh,310px)}
+.qr-empty:hover .art .m{transform:var(--h)}
+.qr-stage .compress-quality-warning{max-width:520px;text-align:center;text-wrap:balance}
+.compress-quality-warning p+p{margin-top:4px}
+.seg.shapes button{display:grid;place-items:center;padding:4px;min-height:46px}
+.shape{width:25px;height:25px;fill:currentColor}
+.shape-pair{display:grid;grid-template-columns:3fr 2fr;gap:14px}
+.color-row,.logo-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px}
+.color-row>div,.logo-row>div{display:flex;align-items:center;gap:7px}
+.color-row .ink{width:36px;height:36px}
+.color-row input{width:44px;height:36px;margin-left:2px;padding:3px;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--sheet);cursor:pointer}
+.logo-row img{width:38px;height:38px;object-fit:contain;border-radius:8px;background:#fff;box-shadow:0 0 0 1px var(--line)}
+.logo-row[data-on="0"] :is(img,.logo-change,.icon-btn),.logo-row[data-on="1"] .logo-add{display:none}
+#qr-tab .action-row select{flex:0 0 86px;width:86px;min-height:54px;padding-left:12px;padding-right:28px;background-position:right 8px center;border-radius:14px}
+#qr-tab .action-row .btn{padding-inline:12px}
+#qr-copyBtn{min-height:54px;border-radius:14px}
+
 /* ---------- หน้าต่างซ้อน ---------- */
 .overlay{position:fixed;inset:0;z-index:500;display:grid;place-items:center;padding:18px;background:var(--scrim)}
 .modal-card{width:100%;max-width:460px;max-height:100%;overflow-y:auto;padding:28px;border-radius:24px;background:var(--sheet);box-shadow:var(--float-shadow)}
@@ -631,7 +716,7 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
   .brand{justify-content:center;padding-right:8px}
   .tab-btn{padding-right:4px}
   .brand h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .tab-btn{flex-direction:column;gap:4px;padding:8px 4px;font-size:13px;min-height:62px;justify-content:center;text-align:center;white-space:normal;line-height:1.25}
+  .tab-btn{flex-direction:column;gap:4px;padding:8px 4px;font-size:13px;min-height:56px;justify-content:center;text-align:center;white-space:normal;line-height:1.25}
   .tab-btn.has-file::after{position:absolute;right:10px;top:9px}
   .header-actions{padding-right:8px;justify-content:center}
   .privacy-badge{display:none}
@@ -657,13 +742,13 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
   .language-btn{height:44px;padding:0 7px}
   .language-btn.active{display:none}
   .tabs-wrap{padding:4px 10px 14px}
-  .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-  .tab-btn{flex-direction:column;gap:5px;min-height:68px;padding:9px 2px 7px;border:0;border-radius:var(--r-lg);font-size:13.5px;line-height:1.25;justify-content:center;text-align:center;white-space:normal}
-  .tab-btn .ic{width:25px;height:25px}
+  .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .tab-btn{gap:6px;min-height:46px;padding:4px 5px 4px 6px;border:0;border-radius:14px;font-size:13.5px;line-height:1.25;white-space:normal}
+  .tab-btn .ic{width:21px;height:21px}
   .tab-btn.active::before{display:none}
-  .tab-btn.has-file::after{position:absolute;right:9px;top:8px;margin:0}
-  .app:has(.tab-content.active[data-loaded="1"]) :is(.tabs-wrap,#helpBtn,#themeToggleBtn,.language-switch){display:none}
-  .app:has(.tab-content.active[data-loaded="1"]) .tools-btn{display:inline-flex}
+  .tab-btn.has-file::after{position:absolute;right:7px;top:6px;width:8px;height:8px;margin:0}
+  .app:has(:is(.tab-content[data-loaded="1"],#qr-tab).active) :is(.tabs-wrap,#helpBtn,#themeToggleBtn,.language-switch){display:none}
+  .app:has(:is(.tab-content[data-loaded="1"],#qr-tab).active) .tools-btn{display:inline-flex}
   .side .header-actions{padding-bottom:5px}
   .content-shell{grid-column:1/-1;border-radius:24px 24px 0 0;overflow:clip;display:flex;flex-direction:column}
   .tab-content{min-height:0}
@@ -693,7 +778,7 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
   .tab-content[data-loaded="1"].active{background:linear-gradient(var(--sheet),var(--sheet)) bottom/100% 160px no-repeat}
   .actions{position:fixed;left:0;right:0;bottom:0;z-index:60;gap:8px;padding:10px calc(16px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(16px + var(--safe-left));box-shadow:0 -6px 20px rgba(26,33,64,.12)}
   .actions .status{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13.5px}
-  select,input[type=text],input[type=number],input[type=search],textarea{font-size:16px!important}
+  select,textarea,input:is([type=text],[type=number],[type=search],[type=email],[type=tel]){font-size:16px!important}
   .btn,.page-toolbar button,.chip,.rotate-controls button,.scan-card-actions button,.seg button,.pdf-preview-trigger,.btn-download,.sentence input,.split-output-name{min-height:44px!important}
   .rotate-controls button{width:44px;height:44px}
   .page-checkbox{width:25px;height:25px}
@@ -716,6 +801,20 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
   .scan-card .grip{display:grid}
   .toast-wrap{bottom:auto;top:calc(14px + var(--safe-top))}
   .signature-stage-scroller{max-height:none;padding:12px}
+  #qr-tab[data-loaded="1"] .work{min-height:0;gap:14px}
+  #qr-tab[data-mode=read][data-loaded="1"] .work{grid-template-columns:minmax(0,1fr)}
+  #qr-tab[data-mode=read] .tool-head{min-height:44px;justify-content:space-between}
+  .qr-mode .seg{max-width:none}
+  .qr-mode .seg button{padding-inline:6px;font-size:14.5px}
+  .code-photo{width:min(100%,calc(27vh*var(--ar)))}
+  .code-shots.lots{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,46%);overflow-x:auto;gap:16px;padding:3px 2px 8px}
+  .lots .code-photo{width:min(100%,calc(24vh*var(--ar)))}
+  .qr-camera{width:min(100%,calc(50vh*var(--ar,.75)));border-radius:20px}
+  .qr-form{padding:14px 12px}
+  .qr-stage{padding:20px 14px;border-radius:22px}
+  .qr-view,.app:has([data-pane=text][hidden]) .qr-view{width:min(100%,300px)}
+  .qr-empty .art{height:auto;max-height:200px}
+  #qr-tab .action-row :is(select,#qr-copyBtn){min-height:54px!important}
   .scan-editor-layout{grid-template-columns:minmax(0,1fr);gap:12px}
   .scan-editor-photo{padding:14px 10px}
   .scan-editor-side{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px 14px}
@@ -740,6 +839,13 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
   .scan-card-actions{grid-template-columns:1fr 44px 44px}
   .scan-card-actions button{font-size:13.5px}
   .signature-page-nav .btn{padding-inline:10px}
+}
+@media (max-width:560px){.qr-fields{grid-template-columns:minmax(0,1fr)}}
+/* แท็บเล็ตแนวตั้ง: ทุกเครื่องมืออยู่แถวเดียว */
+@media (min-width:760px) and (max-width:899px){
+  .tabs{grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}
+  .tab-btn{flex-direction:column;gap:5px;min-height:66px;padding:8px 1px 6px;font-size:13px;justify-content:center;text-align:center}
+  .tab-btn .ic{width:25px;height:25px}
 }
 @media (max-width:360px){.scan-grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.status.is-busy::before{animation:none}}
@@ -829,6 +935,7 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
 <!-- Corner network and its engine: scanic and scanic-ml (MIT License, Copyright (c) 2025 marquaye), DocCornerNet (MIT License, mapo80). Permission is granted, free of charge, to use, copy, modify, merge, publish, distribute, sublicense and sell copies, provided this notice is kept; provided "as is", without warranty of any kind. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+<symbol id="i-barcode" viewBox="0 0 24 24"><path d="M3 5v14" /><path d="M8 5v14" /><path d="M12 5v14" /><path d="M17 5v14" /><path d="M21 5v14" /></symbol>
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /><circle cx="12" cy="13" r="3" /></symbol>
 <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
 <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
@@ -846,11 +953,16 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
 <symbol id="i-folder-archive" viewBox="0 0 24 24"><circle cx="15" cy="19" r="2" /><path d="M20.9 19.8A2 2 0 0 0 22 18V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h5.1" /><path d="M15 11v-1" /><path d="M15 17v-2" /></symbol>
 <symbol id="i-grip-vertical" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1" /><circle cx="9" cy="5" r="1" /><circle cx="9" cy="19" r="1" /><circle cx="15" cy="12" r="1" /><circle cx="15" cy="5" r="1" /><circle cx="15" cy="19" r="1" /></symbol>
 <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol>
+<symbol id="i-image-plus" viewBox="0 0 24 24"><path d="M16 5h6" /><path d="M19 2v6" /><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /><circle cx="9" cy="9" r="2" /></symbol>
 <symbol id="i-layout-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" /></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" /><path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" /><path d="m9 15 6-6" /></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7" /><rect x="2" y="4" width="20" height="16" rx="2" /></symbol>
 <symbol id="i-minimize-2" viewBox="0 0 24 24"><path d="m14 10 7-7" /><path d="M20 10h-6V4" /><path d="m3 21 7-7" /><path d="M4 14h6v6" /></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></symbol>
 <symbol id="i-move-diagonal-2" viewBox="0 0 24 24"><path d="M19 13v6h-6" /><path d="M5 11V5h6" /><path d="m5 5 14 14" /></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+<symbol id="i-qr-code" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1" /><rect width="5" height="5" x="16" y="3" rx="1" /><rect width="5" height="5" x="3" y="16" rx="1" /><path d="M21 16h-3a2 2 0 0 0-2 2v3" /><path d="M21 21v.01" /><path d="M12 7v3a2 2 0 0 1-2 2H7" /><path d="M3 12h.01" /><path d="M12 3h.01" /><path d="M12 16v.01" /><path d="M16 12h1" /><path d="M21 12v.01" /><path d="M12 21v-1" /></symbol>
 <symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
 <symbol id="i-rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></symbol>
 <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /></symbol>
@@ -860,10 +972,23 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
 <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
 <symbol id="i-signature" viewBox="0 0 24 24"><path d="m21 17-2.156-1.868A.5.5 0 0 0 18 15.5v.5a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1c0-2.545-3.991-3.97-8.5-4a1 1 0 0 0 0 5c4.153 0 4.745-11.295 5.708-13.5a2.5 2.5 0 1 1 3.31 3.284" /><path d="M3 21h18" /></symbol>
 <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></symbol>
+<symbol id="i-switch-camera" viewBox="0 0 24 24"><path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5" /><path d="M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5" /><circle cx="12" cy="12" r="3" /><path d="m18 22-3-3 3-3" /><path d="m6 2 3 3-3 3" /></symbol>
 <symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M12 20h.01" /><path d="M2 8.82a15 15 0 0 1 20 0" /><path d="M5 12.859a10 10 0 0 1 14 0" /><path d="M8.5 16.429a5 5 0 0 1 7 0" /></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
 <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" /><line x1="11" x2="11" y1="8" y2="14" /><line x1="8" x2="14" y1="11" y2="11" /></symbol>
 <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" /><line x1="8" x2="14" y1="11" y2="11" /></symbol>
+<symbol id="q-dot-square" viewBox="89 89 32 32"><rect x="90" y="90" width="10" height="10"/><rect x="100" y="90" width="10" height="10"/><rect x="100" y="100" width="10" height="10"/><rect x="110" y="100" width="10" height="10"/><rect x="90" y="110" width="10" height="10"/><rect x="110" y="110" width="10" height="10"/></symbol>
+<symbol id="q-dot-rounded" viewBox="89 89 32 32"><path d="M 90 90v 10h 5a 5 5, 0, 0, 0, 0 -10" transform="rotate(180,95,95)"/><path d="M 100 90v 10h 10v -5a 5 5, 0, 0, 0, -5 -5"/><path d="M 100 100v 10h 10v -5a 5 5, 0, 0, 0, -5 -5" transform="rotate(180,105,105)"/><path d="M 110 100v 10h 10v -5a 5 5, 0, 0, 0, -5 -5"/><circle cx="95" cy="115" r="5"/><path d="M 110 110v 10h 5a 5 5, 0, 0, 0, 0 -10" transform="rotate(90,115,115)"/></symbol>
+<symbol id="q-dot-dots" viewBox="89 89 32 32"><circle cx="95" cy="95" r="5"/><circle cx="105" cy="95" r="5"/><circle cx="105" cy="105" r="5"/><circle cx="115" cy="105" r="5"/><circle cx="95" cy="115" r="5"/><circle cx="115" cy="115" r="5"/></symbol>
+<symbol id="q-dot-classy" viewBox="89 89 32 32"><path d="M 90 90v 10h 10v -5a 5 5, 0, 0, 0, -5 -5" transform="rotate(-90,95,95)"/><rect x="100" y="90" width="10" height="10"/><rect x="100" y="100" width="10" height="10"/><rect x="110" y="100" width="10" height="10"/><path d="M 90 110v 5a 5 5, 0, 0, 0, 5 5h 5v -5a 5 5, 0, 0, 0, -5 -5" transform="rotate(90,95,115)"/><path d="M 110 110v 10h 10v -5a 5 5, 0, 0, 0, -5 -5" transform="rotate(90,115,115)"/></symbol>
+<symbol id="q-dot-classy-rounded" viewBox="89 89 32 32"><path d="M 90 90v 10h 10a 10 10, 0, 0, 0, -10 -10" transform="rotate(-90,95,95)"/><rect x="100" y="90" width="10" height="10"/><rect x="100" y="100" width="10" height="10"/><rect x="110" y="100" width="10" height="10"/><path d="M 90 110v 5a 5 5, 0, 0, 0, 5 5h 5v -5a 5 5, 0, 0, 0, -5 -5" transform="rotate(90,95,115)"/><path d="M 110 110v 10h 10a 10 10, 0, 0, 0, -10 -10" transform="rotate(90,115,115)"/></symbol>
+<symbol id="q-dot-extra-rounded" viewBox="89 89 32 32"><path d="M 90 90v 10h 5a 5 5, 0, 0, 0, 0 -10" transform="rotate(180,95,95)"/><path d="M 100 90v 10h 10a 10 10, 0, 0, 0, -10 -10"/><path d="M 100 100v 10h 10a 10 10, 0, 0, 0, -10 -10" transform="rotate(180,105,105)"/><path d="M 110 100v 10h 10a 10 10, 0, 0, 0, -10 -10"/><circle cx="95" cy="115" r="5"/><path d="M 110 110v 10h 5a 5 5, 0, 0, 0, 0 -10" transform="rotate(90,115,115)"/></symbol>
+<symbol id="q-eye-square" viewBox="-3 -3 76 76"><path d="M0 0v70h70v-70zM10 10h50v50h-50z" fill-rule="evenodd"/></symbol>
+<symbol id="q-eye-dot" viewBox="-3 -3 76 76"><path d="M35 0a35 35 0 1 0 .1 0zm0 10a25 25 0 1 1-.1 0z" fill-rule="evenodd"/></symbol>
+<symbol id="q-eye-extra-rounded" viewBox="-3 -3 76 76"><path d="M0 25v20a25 25 0 0 0 25 25h20a25 25 0 0 0 25-25v-20a25 25 0 0 0-25-25h-20a25 25 0 0 0-25 25M25 10h20a15 15 0 0 1 15 15v20a15 15 0 0 1-15 15h-20a15 15 0 0 1-15-15v-20a15 15 0 0 1 15-15" fill-rule="evenodd"/></symbol>
+<symbol id="q-pupil-square" viewBox="8 8 54 54"><rect x="20" y="20" width="30" height="30"/></symbol>
+<symbol id="q-pupil-dot" viewBox="8 8 54 54"><circle cx="35" cy="35" r="15"/></symbol>
 </svg>
 <div class="app">
 <div class="side">
@@ -880,6 +1005,7 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
 <button class="tab-btn" data-tab="compress" data-tool-color="compress" role="tab" aria-selected="false" aria-controls="compress-tab"><svg class="ic" aria-hidden="true"><use href="#i-minimize-2"/></svg><span>บีบอัดไฟล์</span></button>
 <button class="tab-btn" data-tab="rotate" data-tool-color="rotate" role="tab" aria-selected="false" aria-controls="rotate-tab"><svg class="ic" aria-hidden="true"><use href="#i-rotate-cw"/></svg><span>หมุนหน้า</span></button>
 <button class="tab-btn" data-tab="signature" data-tool-color="signature" role="tab" aria-selected="false" aria-controls="signature-tab"><svg class="ic" aria-hidden="true"><use href="#i-signature"/></svg><span>ลงลายเซ็น</span></button>
+<button class="tab-btn" data-tab="qr" data-tool-color="qr" role="tab" aria-selected="false" aria-controls="qr-tab"><svg class="ic" aria-hidden="true"><use href="#i-qr-code"/></svg><span>QR Code</span></button>
 </div></nav>
 <div class="header-actions">
 <div class="privacy-badge"><svg class="ic" aria-hidden="true"><use href="#i-shield-check"/></svg><span>ไฟล์อยู่ในเครื่องนี้ ไม่ถูกอัปโหลด</span></div>
@@ -1190,6 +1316,68 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
 
 </aside>
 </section>
+<!-- ===== อ่าน QR และบาร์⁠โค้ด ===== -->
+<section id="qr-tab" class="tab-content" role="tabpanel" data-loaded="1" data-mode="make">
+<div class="work">
+<div class="qr-mode"><select id="qr-mode" data-seg aria-label="สร้างหรืออ่าน"><option value="make" selected>สร้าง QR Code</option><option value="read">อ่าน QR / บาร์โค้ด</option></select></div>
+<header class="tool-head">
+<div class="tool-intro"><h2>อ่าน QR และบาร์⁠โค้ด</h2><p>จากรูปถ่าย ไฟล์ PDF หรือส่องด้วยกล้อง</p></div>
+<div id="qr-dropZone" class="drop-zone" tabindex="0" role="button" aria-label="เลือกรูปหรือ PDF เพื่ออ่าน QR และบาร์โค้ด">
+<div class="upload-icon" aria-hidden="true" data-i18n-ignore><svg class="art" viewBox="-200 -160 400 320"><g class="m" style="--r:translate(-30px,76px) rotate(0deg);--h:translate(-30px,76px) rotate(0deg)"><rect x="-126.0" y="-66.0" width="252" height="150" rx="14" fill="var(--a-shade)"/><rect x="-126.0" y="-75.0" width="252" height="150" rx="14" fill="var(--a-white)"/><rect x="-104" y="-52" width="5" height="78" rx="1.5" fill="var(--a-navy)"/><rect x="-94" y="-52" width="9" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="-76" y="-52" width="5" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="-66" y="-52" width="5" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="-56" y="-52" width="13" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="-36" y="-52" width="5" height="78" rx="1.5" fill="var(--a-navy)"/><rect x="-26" y="-52" width="9" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="-8" y="-52" width="5" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="2" y="-52" width="5" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="12" y="-52" width="9" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="28" y="-52" width="13" height="78" rx="1.5" fill="var(--a-navy)"/><rect x="46" y="-52" width="5" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="60" y="-52" width="5" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="70" y="-52" width="9" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="84" y="-52" width="5" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="96" y="-52" width="13" height="78" rx="1.5" fill="var(--a-navy)"/><rect x="114" y="-52" width="5" height="78" rx="1.5" fill="var(--a-ink)"/><rect x="-104" y="42" width="44" height="9" rx="4.5" fill="var(--a-line)"/><rect x="-48" y="42" width="62" height="9" rx="4.5" fill="var(--a-line)"/><rect x="26" y="42" width="78" height="9" rx="4.5" fill="var(--a-line)"/></g><g class="m" style="--r:translate(0px,0px) rotate(0deg);--h:translate(0px,0px) rotate(0deg)"><path d="M-22 -20L-150 84H72z" fill="var(--a-peach)" opacity=".5"/></g><g class="m" style="--r:translate(-34px,64px) rotate(0deg);--h:translate(-34px,108px) rotate(0deg)"><rect x="-122" y="-3" width="244" height="6" rx="3" fill="#f2503f"/></g><g class="m" style="--r:translate(66px,-78px) rotate(0deg);--h:translate(56px,-88px) rotate(-4deg)"><g transform="rotate(-34)"><g transform="translate(40 14) rotate(-10)"><rect x="-23" y="0" width="48" height="122" rx="20" fill="var(--a-navy)"/><rect x="-37" y="24" width="18" height="34" rx="8" fill="var(--a-peach)"/></g><rect x="-78" y="-38" width="160" height="76" rx="32" fill="var(--a-navy)"/><rect x="-60" y="-24" width="92" height="14" rx="7" fill="var(--a-ink)"/><rect x="-104" y="-31" width="40" height="62" rx="12" fill="var(--a-ink)"/><rect x="-110" y="-23" width="12" height="46" rx="5" fill="var(--a-yellow)"/></g></g></svg></div>
+<div class="dz-body">
+<div class="dz-buttons"><label for="qr-fileInput" class="file-label"><span class="dz-first">เลือกรูปหรือ PDF</span><span class="dz-more">เพิ่มไฟล์</span></label><button id="qr-cameraBtn" class="file-label alt" type="button"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg><span class="dz-first">ใช้กล้อง</span><span class="dz-more">ใช้กล้อง</span></button><input id="qr-cameraInput" type="file" accept="image/*" capture="environment" hidden></div>
+<div class="drop-title">หรือลากไฟล์มาวางในหน้านี้</div>
+<div class="drop-hint"><span class="keys">กด Ctrl + V เพื่อวางภาพที่คัดลอกไว้ก็ได้</span></div>
+<button type="button" class="dz-recent" hidden></button>
+<p class="dz-error" role="alert"></p>
+</div>
+<input type="file" id="qr-fileInput" accept="image/*,application/pdf,.pdf" multiple hidden>
+</div>
+<button id="qr-clearBtn" class="btn btn-ghost when-loaded" type="button">เริ่มใหม่</button>
+</header>
+<div id="qr-camera" class="qr-camera qr-read" hidden><video id="qr-video" playsinline muted></video><svg id="qr-marks" aria-hidden="true"></svg><i class="cam-frame" aria-hidden="true"></i>
+<button id="qr-last" class="cam-last" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-circle-check"/></svg><span id="qr-lastText" data-i18n-ignore></span></button>
+<div class="cam-actions"><button id="qr-switchBtn" class="btn btn-secondary" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-switch-camera"/></svg>สลับกล้อง</button><button id="qr-stopBtn" class="btn btn-secondary" type="button">หยุดกล้อง</button></div></div>
+<div id="qr-shots" class="code-shots qr-read"></div>
+<div id="qr-form" class="qr-form qr-make">
+<select id="qr-type" data-seg aria-label="ข้อมูลใน QR Code"><option value="text" selected>ข้อความ / ลิงก์</option><option value="wifi">Wi-Fi</option><option value="tel">โทรศัพท์</option><option value="mail">อีเมล</option></select>
+<div data-pane="text"><textarea id="qr-text" rows="3" placeholder="เช่น https://example.com หรือข้อความอะไรก็ได้" aria-label="ข้อความหรือลิงก์"></textarea></div>
+<div data-pane="wifi" class="qr-fields" hidden>
+<div class="field"><label for="qr-ssid">ชื่อ Wi-Fi</label><input id="qr-ssid" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+<div class="field" id="qr-passwordField"><label for="qr-password">รหัสผ่าน</label><input id="qr-password" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+<div class="field"><label for="qr-security">การเข้ารหัส</label><select id="qr-security"><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">ไม่มีรหัสผ่าน</option></select></div>
+<label class="check"><input id="qr-hidden" type="checkbox"><span>เครือข่ายซ่อนชื่อ</span></label>
+</div>
+<div data-pane="tel" class="qr-fields" hidden>
+<div class="field"><label for="qr-phone">หมายเลขโทรศัพท์</label><input id="qr-phone" type="tel" placeholder="+66812345678" autocomplete="off"></div>
+<div class="field"><label for="qr-name">ชื่อ (ไม่บังคับ)</label><input id="qr-name" type="text" autocomplete="off"></div>
+<p class="insp-note">ใส่ชื่อด้วย มือถือจะเสนอให้บันทึกเป็นรายชื่อติดต่อ ถ้าไม่ใส่จะเป็นการโทรออก</p>
+</div>
+<div data-pane="mail" class="qr-fields" hidden>
+<div class="field"><label for="qr-mailTo">อีเมลผู้รับ</label><input id="qr-mailTo" type="email" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+<div class="field"><label for="qr-mailSubject">หัวข้อ</label><input id="qr-mailSubject" type="text" autocomplete="off"></div>
+<div class="field wide"><label for="qr-mailBody">เนื้อความ</label><textarea id="qr-mailBody" rows="2"></textarea></div>
+</div>
+<div id="qr-count" class="qr-count" role="status"></div>
+</div>
+<div id="qr-stage" class="qr-stage qr-make" data-state="empty">
+<div class="qr-empty"><div class="upload-icon" aria-hidden="true" data-i18n-ignore><svg class="art" viewBox="-200 -160 400 320"><g class="m" style="--r:translate(-142px,-62px) rotate(-9deg);--h:translate(-96px,-40px) rotate(-3deg)"><rect x="-33.0" y="-24.0" width="66" height="66" rx="15" fill="var(--a-shade)"/><rect x="-33.0" y="-33.0" width="66" height="66" rx="15" fill="var(--a-pink)"/><g fill="none" stroke="#1c2a78" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><use href="#i-link" x="-19" y="-19" width="38" height="38"/></g></g><g class="m" style="--r:translate(-138px,58px) rotate(7deg);--h:translate(-94px,40px) rotate(2deg)"><rect x="-33.0" y="-24.0" width="66" height="66" rx="15" fill="var(--a-shade)"/><rect x="-33.0" y="-33.0" width="66" height="66" rx="15" fill="var(--a-yellow)"/><g fill="none" stroke="#1c2a78" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wifi" x="-19" y="-19" width="38" height="38"/></g></g><g class="m" style="--r:translate(142px,-58px) rotate(8deg);--h:translate(96px,-40px) rotate(3deg)"><rect x="-33.0" y="-24.0" width="66" height="66" rx="15" fill="var(--a-shade)"/><rect x="-33.0" y="-33.0" width="66" height="66" rx="15" fill="var(--a-green)"/><g fill="none" stroke="#1c2a78" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><use href="#i-phone" x="-19" y="-19" width="38" height="38"/></g></g><g class="m" style="--r:translate(138px,62px) rotate(-7deg);--h:translate(94px,42px) rotate(-2deg)"><rect x="-33.0" y="-24.0" width="66" height="66" rx="15" fill="var(--a-shade)"/><rect x="-33.0" y="-33.0" width="66" height="66" rx="15" fill="var(--a-blue)"/><g fill="none" stroke="#1c2a78" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><use href="#i-mail" x="-19" y="-19" width="38" height="38"/></g></g><g class="m" style="--r:translate(0px,0px) rotate(-3deg);--h:translate(0px,0px) rotate(0deg) scale(1.05)"><rect x="-113.0" y="-104.0" width="226" height="226" rx="18" fill="var(--a-shade)"/><rect x="-113.0" y="-113.0" width="226" height="226" rx="18" fill="var(--a-white)"/><rect x="-91" y="-91" width="58" height="58" rx="17" fill="var(--a-navy)"/><rect x="-81" y="-81" width="38" height="38" rx="10" fill="var(--a-white)"/><rect x="-72" y="-72" width="20" height="20" rx="7" fill="var(--a-ink)"/><rect x="33" y="-91" width="58" height="58" rx="17" fill="var(--a-navy)"/><rect x="43" y="-81" width="38" height="38" rx="10" fill="var(--a-white)"/><rect x="52" y="-72" width="20" height="20" rx="7" fill="var(--a-ink)"/><rect x="-91" y="33" width="58" height="58" rx="17" fill="var(--a-navy)"/><rect x="-81" y="43" width="38" height="38" rx="10" fill="var(--a-white)"/><rect x="-72" y="52" width="20" height="20" rx="7" fill="var(--a-ink)"/><rect x="-9.0" y="-91.0" width="13.4" height="29.799999999999997" rx="6.5" fill="var(--a-ink)"/><rect x="-25.400000000000006" y="-74.6" width="13.4" height="13.4" rx="6.5" fill="var(--a-ink)"/><rect x="7.3999999999999915" y="-58.2" width="13.4" height="13.4" rx="6.5" fill="var(--a-peach)"/><rect x="-25.400000000000006" y="-41.800000000000004" width="46.199999999999996" height="13.4" rx="6.5" fill="var(--a-ink)"/><rect x="-91.0" y="-25.400000000000006" width="29.799999999999997" height="13.4" rx="6.5" fill="var(--a-ink)"/><rect x="-41.800000000000004" y="-25.400000000000006" width="13.4" height="13.4" rx="6.5" fill="var(--a-green)"/><rect x="-9.0" y="-9.0" width="13.4" height="29.799999999999997" rx="6.5" fill="var(--a-ink)"/><rect x="-91.0" y="7.3999999999999915" width="13.4" height="13.4" rx="6.5" fill="var(--a-pink)"/><rect x="-58.2" y="-9.0" width="29.799999999999997" height="13.4" rx="6.5" fill="var(--a-ink)"/><rect x="23.799999999999983" y="-25.400000000000006" width="13.4" height="29.799999999999997" rx="6.5" fill="var(--a-ink)"/><rect x="40.19999999999999" y="7.3999999999999915" width="46.199999999999996" height="13.4" rx="6.5" fill="var(--a-ink)"/><rect x="56.599999999999994" y="-25.400000000000006" width="13.4" height="13.4" rx="6.5" fill="var(--a-aqua)"/><rect x="73.0" y="-25.400000000000006" width="13.4" height="29.799999999999997" rx="6.5" fill="var(--a-ink)"/><rect x="-25.400000000000006" y="23.799999999999983" width="13.4" height="46.199999999999996" rx="6.5" fill="var(--a-ink)"/><rect x="7.3999999999999915" y="40.19999999999999" width="13.4" height="13.4" rx="6.5" fill="var(--a-lilac)"/><rect x="23.799999999999983" y="23.799999999999983" width="13.4" height="13.4" rx="6.5" fill="var(--a-ink)"/><rect x="-9.0" y="73.0" width="29.799999999999997" height="13.4" rx="6.5" fill="var(--a-ink)"/><rect x="40.19999999999999" y="40.19999999999999" width="13.4" height="46.199999999999996" rx="6.5" fill="var(--a-ink)"/><rect x="73.0" y="40.19999999999999" width="13.4" height="29.799999999999997" rx="6.5" fill="var(--a-ink)"/><rect x="56.599999999999994" y="56.599999999999994" width="13.4" height="13.4" rx="6.5" fill="var(--a-yellow)"/><rect x="73.0" y="73.0" width="13.4" height="13.4" rx="6.5" fill="var(--a-ink)"/></g></svg></div><p>ใส่ข้อมูลด้านบน แล้ว QR Code จะขึ้นตรงนี้</p></div>
+<div id="qr-view" class="qr-view" role="img" aria-label="QR Code"></div>
+<div id="qr-note" class="compress-quality-warning" role="status" hidden></div>
+</div>
+</div>
+<aside class="inspector">
+<div class="insp-body"><div class="qr-read insp-stack"><h3 class="code-title">ผลที่อ่านได้</h3><div id="qr-list" class="code-list"></div><p class="code-none">ยังไม่มีรายการ</p></div><div class="qr-make insp-stack"><div class="field"><span class="field-label">ทรงของจุด</span><select id="qr-dot" data-seg aria-label="ทรงของจุด"><option value="square" data-art="q-dot-square">สี่เหลี่ยม</option><option value="rounded" data-art="q-dot-rounded" selected>โค้งมน</option><option value="extra-rounded" data-art="q-dot-extra-rounded">โค้งมนมาก</option><option value="dots" data-art="q-dot-dots">วงกลม</option><option value="classy" data-art="q-dot-classy">คลาสสิก</option><option value="classy-rounded" data-art="q-dot-classy-rounded">คลาสสิกโค้ง</option></select></div><div class="shape-pair"><div class="field"><span class="field-label">กรอบมุม</span><select id="qr-eye" data-seg aria-label="กรอบมุม"><option value="square" data-art="q-eye-square">สี่เหลี่ยม</option><option value="extra-rounded" data-art="q-eye-extra-rounded" selected>โค้งมน</option><option value="dot" data-art="q-eye-dot">วงกลม</option></select></div><div class="field"><span class="field-label">จุดกลางมุม</span><select id="qr-pupil" data-seg aria-label="จุดกลางมุม"><option value="square" data-art="q-pupil-square">สี่เหลี่ยม</option><option value="dot" data-art="q-pupil-dot" selected>วงกลม</option></select></div></div><div class="color-row" data-qr-color="ink" role="group" aria-label="สี QR"><span class="field-label">สี QR</span><div><button class="ink" type="button" data-color="#1c1a17" style="background:#1c1a17" aria-label="ดำ" title="ดำ"></button><button class="ink" type="button" data-color="#2a5c4b" style="background:#2a5c4b" aria-label="เขียวเข้ม" title="เขียวเข้ม"></button><button class="ink" type="button" data-color="#8b3a2b" style="background:#8b3a2b" aria-label="น้ำตาลแดง" title="น้ำตาลแดง"></button><button class="ink" type="button" data-color="#2b4c8b" style="background:#2b4c8b" aria-label="น้ำเงิน" title="น้ำเงิน"></button><input type="color" aria-label="เลือกสีเอง" title="เลือกสีเอง"></div></div><div class="color-row" data-qr-color="paper" role="group" aria-label="พื้นหลัง"><span class="field-label">พื้นหลัง</span><div><button class="ink" type="button" data-color="#ffffff" style="background:#ffffff" aria-label="ขาว" title="ขาว"></button><button class="ink" type="button" data-color="#f7f4ee" style="background:#f7f4ee" aria-label="ครีม" title="ครีม"></button><button class="ink" type="button" data-color="#e4ede9" style="background:#e4ede9" aria-label="เขียวอ่อน" title="เขียวอ่อน"></button><button class="ink" type="button" data-color="#fdf0e8" style="background:#fdf0e8" aria-label="ส้มอ่อน" title="ส้มอ่อน"></button><input type="color" aria-label="เลือกสีเอง" title="เลือกสีเอง"></div></div><div id="qr-logoRow" class="logo-row" data-on="0"><span class="field-label">โลโก้ตรงกลาง</span><div><img id="qr-logoThumb" alt="โลโก้ที่เลือก"><label class="btn btn-secondary btn-sm" for="qr-logoInput"><svg class="ic" aria-hidden="true"><use href="#i-image-plus"/></svg><span class="logo-add">เลือกภาพ</span><span class="logo-change">เปลี่ยน</span></label><button id="qr-logoClear" class="icon-btn remove" type="button" aria-label="ลบโลโก้" title="ลบโลโก้"><svg class="ic" aria-hidden="true"><use href="#i-trash-2"/></svg></button></div><input id="qr-logoInput" type="file" accept="image/*" hidden></div>
+<div id="qr-logoSizeField" class="field" hidden><div class="field-top"><label for="qr-logoSize">ขนาดโลโก้</label><span id="qr-logoSizeValue">30%</span></div><input id="qr-logoSize" type="range" min="15" max="50" step="5" value="30"></div>
+<details class="more"><summary>ตัวเลือกเพิ่มเติม</summary><div class="insp-stack"><div class="field"><div class="field-top"><label for="qr-size">ขนาดภาพ</label><span id="qr-sizeValue">320 px</span></div><input id="qr-size" type="range" min="160" max="800" step="20" value="320"></div>
+<div class="field"><label for="qr-ecc">การแก้ไขข้อผิดพลาด</label><select id="qr-ecc"><option value="L">ต่ำ (L)</option><option value="M" selected>ปานกลาง (M)</option><option value="Q">สูง (Q)</option><option value="H">สูงสุด (H)</option></select><p class="insp-note">ยิ่งสูง ยิ่งสแกนได้แม้ QR เลอะหรือถูกบังบางส่วน แต่จุดจะถี่ขึ้น</p></div></div></details></div></div>
+<div class="actions">
+<div class="action-row"><button id="qr-copyAllBtn" class="btn btn-primary qr-read" type="button" disabled>คัดลอกทั้งหมด</button><select id="qr-format" class="qr-make" aria-label="ชนิดไฟล์"><option value="png" selected>PNG</option><option value="svg">SVG</option><option value="jpeg">JPG</option></select><button id="qr-downloadBtn" class="btn btn-primary qr-make" type="button" disabled>ดาวน์โหลด</button><button id="qr-copyBtn" class="btn btn-secondary qr-make" type="button" disabled>คัดลอก</button></div>
+<div id="qr-status" class="status qr-make" role="status"></div><div id="qr-readStatus" class="status qr-read" role="status"></div>
+</div>
+
+</aside>
+</section>
 </main>
 </div>
 <div id="dropOverlay" class="drop-overlay" aria-hidden="true"><span id="dropOverlayText">วางไฟล์เพื่อเปิด</span></div>
@@ -1206,7 +1394,7 @@ kbd{display:inline-block;min-width:34px;padding:2px 8px;border:1px solid var(--l
 <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
 <h3 id="helpTitle">วิธีใช้และคีย์ลัด</h3>
 <p>ลากไฟล์มาวางตรงไหนของหน้าก็ได้ หรือกด Ctrl + V เพื่อวางไฟล์ที่คัดลอกไว้</p>
-<div class="help-grid"><kbd>/</kbd><span>ค้นหาเครื่องมือ</span><kbd>Alt + 1–8</kbd><span>สลับเครื่องมือ</span><kbd>Shift + คลิก</kbd><span>เลือกหน้าเป็นช่วง</span><kbd>Delete</kbd><span>ลบลายเซ็นที่เลือก</span><kbd>Esc</kbd><span>ปิดหน้าต่าง</span></div>
+<div class="help-grid"><kbd>/</kbd><span>ค้นหาเครื่องมือ</span><kbd>Alt + 1–9</kbd><span>สลับเครื่องมือ</span><kbd>Shift + คลิก</kbd><span>เลือกหน้าเป็นช่วง</span><kbd>Delete</kbd><span>ลบลายเซ็นที่เลือก</span><kbd>Esc</kbd><span>ปิดหน้าต่าง</span></div>
 <p>ไฟล์ประมวลผลในเบราว์เซอร์ ควรหลีกเลี่ยงไฟล์ขนาดเกิน 150 MB เพื่อความเสถียร โดยเฉพาะบนมือถือ</p>
 <div class="modal-actions"><button id="helpCloseBtn" class="btn btn-primary" type="button">เข้าใจแล้ว</button></div>
 </div>
@@ -3948,6 +4136,138 @@ const OpenThaiOCR = (() => {
   return { load, loadDewarp, fetchModels, fetchDewarp, findTables, order, picture, pageOf, readPage, isLoaded: () => !!models, version: VERSION, canonical, finish, textCost, invalidShare };
 })();
 </script>
+<script id="code-engine">
+/* อ่าน QR และบาร์โค้ดจากภาพ: ใช้ ZXing (WebAssembly) อ่านตรง ๆ ก่อน ถ้าไม่พบจึงหาแถบบาร์โค้ดเอง หมุนให้ตรง เกลี่ยตามแนวแท่ง แล้วอ่านซ้ำ
+ * CodeReader.read(ZX, { data: RGBA, width, height }, { fast }) -> [{ text, format, type, at: [4 จุด 0..1], bytes }] */
+const CodeReader = (() => {
+  'use strict';
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  function gray(im) { const { data: d, width: w, height: h } = im, g = new Float32Array(w * h); for (let i = 0, p = 0; i < g.length; i++, p += 4) g[i] = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]; return { g, w, h }; }
+  // ย่อด้วยค่าเฉลี่ยของพื้นที่
+  function shrink(im, W, H) {
+    const { g, w, h } = im; if (W === w && H === h) return im;
+    const axis = (n, N) => { const m = Math.ceil(n / N) + 1, at = new Int32Array(N), k = new Float32Array(N * m); for (let i = 0; i < N; i++) { const a = i * n / N, b = (i + 1) * n / N; at[i] = Math.floor(a); for (let q = 0; q < m; q++) { const p = at[i] + q; k[i * m + q] = p < n ? Math.max(0, Math.min(b, p + 1) - Math.max(a, p)) * N / n : 0; } } return { m, at, k }; };
+    const X = axis(w, W), Y = axis(h, H), t = new Float32Array(W * h), o = new Float32Array(W * H);
+    for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) { const p = y * w + X.at[x], e = x * X.m; let s = 0; for (let q = 0; q < X.m; q++) { const v = X.k[e + q]; if (v) s += g[p + q] * v; } t[y * W + x] = s; }
+    for (let y = 0; y < H; y++) for (let q = 0; q < Y.m; q++) { const v = Y.k[y * Y.m + q]; if (!v) continue; const p = (Y.at[y] + q) * W, e = y * W; for (let x = 0; x < W; x++) o[e + x] += t[p + x] * v; }
+    return { g: o, w: W, h: H };
+  }
+  function box(g, w, h, r, across) { // ค่าเฉลี่ยเลื่อนแนวตั้ง หรือแนวนอนเมื่อ across
+    const o = new Float32Array(w * h), n = across ? w : h, m = across ? h : w, st = across ? 1 : w, ln = across ? w : 1;
+    for (let j = 0; j < m; j++) { const b = j * ln; let s = 0, c = 0; for (let i = 0; i < Math.min(r, n); i++) { s += g[b + i * st]; c++; } for (let i = 0; i < n; i++) { if (i + r < n) { s += g[b + (i + r) * st]; c++; } if (i - r - 1 >= 0) { s -= g[b + (i - r - 1) * st]; c--; } o[b + i * st] = s / c; } }
+    return o;
+  }
+  const soft = (im, r) => { let g = im.g; for (let k = 0; k < 2; k++) g = box(box(g, im.w, im.h, r, true), im.w, im.h, r, false); return g; };
+  function rgba(im) { const { g, w, h } = im, d = new Uint8ClampedArray(w * h * 4); for (let i = 0, p = 0; i < g.length; i++, p += 4) { d[p] = d[p + 1] = d[p + 2] = g[i]; d[p + 3] = 255; } return { data: d, width: w, height: h }; }
+  // ขยายแบบ cubic (Catmull-Rom) พร้อมหมุน: ตัดกรอบ W x H รอบจุด (cx, cy) ของภาพเดิม แกน x ชี้ไปทางมุม a
+  function crop(im, cx, cy, a, W, H, k, kv = k) {
+    const { g, w, h } = im, OW = Math.max(8, Math.round(W * k)), OH = Math.max(8, Math.round(H * kv)), o = new Float32Array(OW * OH), c = Math.cos(a), s = Math.sin(a);
+    const cub = t => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
+    for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) {
+      const u = (x + 0.5 - OW / 2) / k, v = (y + 0.5 - OH / 2) / kv, X = cx + u * c - v * s - 0.5, Y = cy + u * s + v * c - 0.5;
+      if (X < -1 || Y < -1 || X > w || Y > h) { o[y * OW + x] = 255; continue; }
+      const i = Math.floor(X), j = Math.floor(Y), A = cub(X - i), B = cub(Y - j); let t = 0;
+      for (let q = 0; q < 4; q++) { const p = clamp(j + q - 1, 0, h - 1) * w; let r = 0; for (let z = 0; z < 4; z++) r += A[z] * g[p + clamp(i + z - 1, 0, w - 1)]; t += B[q] * r; }
+      o[y * OW + x] = t;
+    }
+    return { g: o, w: OW, h: OH };
+  }
+  // เกลี่ยแสงให้เท่ากันทั้งภาพ แล้วเร่งขอบ
+  function even(im, r, sharp) {
+    const { w, h } = im, m = soft(im, r), sq = new Float32Array(w * h); for (let i = 0; i < sq.length; i++) sq[i] = Math.abs(im.g[i] - m[i]);
+    const dev = soft({ g: sq, w, h }, r), fine = sharp ? soft(im, sharp) : null, o = new Float32Array(w * h);
+    for (let i = 0; i < o.length; i++) { const v = fine ? im.g[i] + 1.5 * (im.g[i] - fine[i]) : im.g[i]; o[i] = clamp(128 + (v - m[i]) * 60 / Math.max(3, dev[i]), 0, 255); }
+    return { g: o, w, h };
+  }
+  // หาแถบแท่งบาร์โค้ด: บริเวณที่ขอบแรงและชี้ทางเดียวกันหมด (structure tensor ทีละช่อง)
+  function strips(im) {
+    const { g, w, h } = im, C = 8, W = Math.floor(w / C), H = Math.floor(h / C), xx = new Float32Array(W * H), yy = new Float32Array(W * H), xy = new Float32Array(W * H);
+    for (let y = 1; y < H * C - 1; y++) for (let x = 1; x < W * C - 1; x++) { const p = y * w + x, a = g[p + 1] - g[p - 1], b = g[p + w] - g[p - w], q = ((y / C) | 0) * W + ((x / C) | 0); xx[q] += a * a; yy[q] += b * b; xy[q] += a * b; }
+    const wide = a => box(box(a, W, H, 1, true), W, H, 1, false), A = wide(xx), B = wide(yy), D = wide(xy), e = new Float32Array(W * H), an = new Float32Array(W * H), ok = new Uint8Array(W * H);
+    for (let i = 0; i < e.length; i++) { const s = A[i] + B[i], c = Math.hypot(A[i] - B[i], 2 * D[i]); e[i] = Math.sqrt(s / (C * C)); an[i] = 0.5 * Math.atan2(2 * D[i], A[i] - B[i]); ok[i] = e[i] > 10 && c / (s + 1) > 0.72 ? 1 : 0; }
+    const seen = new Uint8Array(W * H), out = [];
+    for (let s0 = 0; s0 < e.length; s0++) {
+      if (!ok[s0] || seen[s0]) continue;
+      const L = [s0]; seen[s0] = 1;
+      for (let k = 0; k < L.length; k++) { const p = L[k], x = p % W, y = (p / W) | 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = x + dx, Y = y + dy, q = Y * W + X; if (X < 0 || Y < 0 || X >= W || Y >= H || seen[q] || !ok[q]) continue; let d = Math.abs(an[q] - an[p]) % Math.PI; if (d > Math.PI / 2) d = Math.PI - d; if (d > 0.26) continue; seen[q] = 1; L.push(q); } }
+      if (L.length < 6) continue;
+      let c2 = 0, s2 = 0, E = 0; for (const p of L) { c2 += e[p] * Math.cos(2 * an[p]); s2 += e[p] * Math.sin(2 * an[p]); E += e[p]; }
+      const a = 0.5 * Math.atan2(s2, c2), c = Math.cos(a), s = Math.sin(a); let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+      for (const p of L) { const x = (p % W + 0.5) * C, y = (((p / W) | 0) + 0.5) * C, u = x * c + y * s, v = -x * s + y * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      const lu = u1 - u0 + C, lv = v1 - v0 + C, fill = L.length * C * C / (lu * lv), u = (u0 + u1) / 2, v = (v0 + v1) / 2;
+      if (lu < 40 || lv < 10 || fill < 0.35) continue;
+      out.push({ x: (u * c - v * s) / w, y: (u * s + v * c) / h, a, lu: lu / w, lv: lv / w, score: E * fill });
+    }
+    return out.sort((p, q) => q.score - p.score).slice(0, 8);
+  }
+  // ---- อ่าน ----
+  const THAI = /[\u0E01-\u0E5B]/, LOOSE = /(^|[^\u0E01-\u0E2E\u0E31\u0E34-\u0E3A\u0E47-\u0E4E])[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]|[\u0E40-\u0E44](?![\u0E01-\u0E2E])/; // สระหรือวรรณยุกต์ลอย = ไม่ใช่ภาษาไทย
+  // QR ไทยรุ่นเก่าเข้ารหัสแบบ TIS-620 โดยไม่บอก ตัวอ่านจึงเดาเป็นภาษาอื่น
+  function words(r) {
+    if (r.hasECI || !r.bytes || THAI.test(r.text)) return r.text;
+    let hi = 0, th = 0, letters = 0; for (const b of r.bytes) if (b > 127) { hi++; if ((b >= 0xA1 && b <= 0xDA) || (b >= 0xDF && b <= 0xFB)) th++; if (b >= 0xA1 && b <= 0xCE) letters++; }
+    if (hi < 3 || th < hi || letters < hi * 0.4) return r.text;
+    try { new TextDecoder('utf-8', { fatal: true }).decode(r.bytes); return r.text; } catch (e) { /* ไม่ใช่ UTF-8 */ }
+    try { const t = new TextDecoder('windows-874').decode(r.bytes); return LOOSE.test(t) || !/[\u0E30-\u0E3A\u0E40-\u0E4E]/.test(t) ? r.text : t; } catch (e) { return r.text; }
+  }
+  const NOCHECK = /^(ITF|Codabar|Code39|Code32|PZN|Telepen|Code11|MSI|Pharma|DXFilm)/i;
+  const inside = (p, q) => { let t = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > p[1]) !== (q[j][1] > p[1]) && p[0] < (q[j][0] - q[i][0]) * (p[1] - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) t = !t; return t; };
+  const mid = q => [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
+  // เลขตรวจของ EAN/UPC จับเลขเพี้ยนได้แค่ 9 ใน 10 และบางชนิดไม่มีเลขตรวจเลย จึงต้องอ่านได้ค่าเดียวกันหลายครั้งก่อนเชื่อ
+  const BARS = /^(EAN|UPC|ITF|Code|Codabar|Telepen|MSI|Pharma|DXFilm|DataBar(?!Exp|Stk))/i;
+  const UPRIGHT = { formats: ['AllLinear', 'PDF417', 'MicroPDF417'], tryRotate: false, tryInvert: false, tryDownscale: false };
+  const WEAK = /^(EAN|UPC|ITF|Codabar|Code39|Code32|Telepen|MSI|Pharma|DXFilm|DataBar)/i;
+  async function read(ZX, im, how = {}) {
+    const w = im.width, h = im.height, out = [], same = (a, b) => a.text === b.text && a.format === b.format;
+    // map: จุดในภาพที่อ่าน -> จุดในภาพเดิม
+    const look = async (pic, map, more) => {
+      const r = await ZX.readBarcodes(pic, Object.assign({}, how.options, more));
+      return r.filter(v => v.isValid && v.text && !(map && NOCHECK.test(v.format) && v.text.replace(/\W/g, '').length < 6)).map(v => { // แถบสั้นที่ไม่มีเลขตรวจ มักเป็นลายอื่นในภาพ
+        const o = v.position, at = [o.topLeft, o.topRight, o.bottomRight, o.bottomLeft].map(p => { const q = map ? map(p.x, p.y) : [p.x, p.y]; return [q[0] / w, q[1] / h]; });
+        return { text: words(v), format: v.format, type: v.contentType, at, lines: map ? 1 : v.lineCount, sure: !WEAK.test(v.format) || (!map && v.lineCount >= 10) };
+      });
+    };
+    const add = v => { const c = mid(v.at); if (!out.some(x => same(x, v) && (inside(c, x.at) || inside(mid(x.at), v.at)))) out.push(v); };
+    // ลองทีละภาพจนมีค่าที่เชื่อได้ ถ้าเสียงไม่พอจะคืนค่าที่ได้มากสุดโดย sure = false ให้ผู้ใช้เทียบเลขใต้แท่งเอง
+    const vote = async (looks, first = [], quit = 99, more) => {
+      const box = first.map(v => ({ v, n: v.lines > 2 ? 2 : 1 }));
+      let k = 0;
+      for (const [f, map] of looks) {
+        if (k++ === quit && !box.length) break; // หลายมุมมองแล้วไม่มีเค้า แปลว่าไม่ใช่บาร์โค้ด
+        const got = await look(rgba(f()), map, more), firm = got.filter(v => v.sure); if (firm.length) return firm;
+        for (const v of got) { const b = box.find(x => same(x.v, v)); if (b) b.n++; else box.push({ v, n: 1 }); }
+        box.sort((a, b) => b.n - a.n); if (box.length && box[0].n > 1 && (box.length < 2 || box[0].n > box[1].n)) return [Object.assign(box[0].v, { sure: true })];
+      }
+      return box.length && !first.length && (box.length < 2 || box[0].n > box[1].n) ? [box[0].v] : [];
+    };
+    (await look(im)).forEach(add);
+    if (how.fast && out.length) return out;
+    const g = gray(im), k = Math.min(1, 900 / Math.max(w, h)), small = k < 1 ? shrink(g, Math.round(w * k), Math.round(h * k)) : g;
+    // แถบแท่งที่ยังอ่านไม่ออก หรืออ่านได้แต่ยังไม่แน่ใจ: ตัดมาหมุนให้ตรง เกลี่ยตามแนวแท่ง แล้วอ่านทั้งแถบและครึ่งบนครึ่งล่าง
+    for (const b of strips(small).slice(0, how.fast ? 2 : 8)) {
+      const cx = b.x * w, cy = b.y * h, ca = Math.cos(b.a), sa = Math.sin(b.a);
+      const here = out.filter(x => { const p = mid(x.at), X = p[0] * w - cx, Y = p[1] * h - cy; return inside([b.x, b.y], x.at) || (Math.abs(X * ca + Y * sa) < b.lu * w / 2 && Math.abs(Y * ca - X * sa) < b.lv * w / 2 + 8); });
+      // กรอบของบาร์โค้ดแท่ง: ตัวอ่านให้มาแค่เส้นที่อ่านผ่าน ใช้กรอบแถบจริงแทนเมื่อยาวพอกัน
+      const frame = x => { const p = x.at.map(q => [(q[0] * w - cx) * ca + (q[1] * h - cy) * sa]).map(q => q[0]), L = Math.max(...p) - Math.min(...p), a = b.lu * w / 2, v = b.lv * w / 2; if (BARS.test(x.format) && L > a * 1.4) x.at = [[-a, -v], [a, -v], [a, v], [-a, v]].map(q => [(cx + q[0] * ca - q[1] * sa) / w, (cy + q[0] * sa + q[1] * ca) / h]); return x; };
+      if (here.some(x => x.sure)) { here.forEach(frame); continue; }
+      const W = b.lu * w * 1.25 + 24, H = Math.max(24, b.lv * w * 0.8), z = Math.min(4, Math.max(Math.min(1, 1400 / W), 900 / W)), zv = Math.min(z, 260 / H), t = crop(g, cx, cy, b.a, W, H, z, zv), R = Math.round(t.w / 20);
+      const map = (x, y) => { const u = (x - t.w / 2) / z, v = (y - t.h / 2) / zv; return [cx + u * ca - v * sa, cy + u * sa + v * ca]; };
+      const part = (y0, n) => { const c = { g: box(t.g.slice(y0 * t.w, (y0 + n) * t.w), t.w, n, Math.max(2, Math.round(n * (n < t.h ? 0.3 : 0.12))), false), w: t.w, h: n }; return s => [() => (s < 0 ? c : even(c, R, s)), (x, y) => map(x, y + y0)]; };
+      const all = part(0, t.h), n = Math.max(8, t.h >> 1), top = part(0, n), low = part(t.h - n, n);
+      const got = await vote(how.fast ? [all(-1), all(2), top(2)] : [all(-1), all(0), all(2), all(4), top(2), low(2), top(0), low(0), top(4), low(4)], here, 4, UPRIGHT);
+      if (got.length) { here.forEach(x => out.splice(out.indexOf(x), 1)); got.map(frame).forEach(add); }
+      else here.sort((p, q) => q.lines - p.lines).slice(1).forEach(x => out.splice(out.indexOf(x), 1));
+    }
+    if (out.length || how.fast || how.light) return out;
+    // ยังไม่พบเลย: ปรับแสง ลดเม็ดรบกวน หรือขยายทั้งภาพ
+    const s = Math.min(1, 2000 / Math.max(w, h)), p = s < 1 ? shrink(g, Math.round(w * s), Math.round(h * s)) : g, m = Math.max(p.w, p.h), R = Math.max(8, Math.round(m / 40)), calm = { g: soft(p, 1), w: p.w, h: p.h }, back = (x, y) => [x * w / p.w, y * h / p.h];
+    const big = m <= 1300, up = big ? crop(p, w / 2, h / 2, 0, w, h, 2) : null, half = (x, y) => [x / 2, y / 2];
+    (await vote([[() => even(calm, R, 0), back], [() => even(p, R, 1), back], [() => even(p, R, 0), back], [() => calm, back], ...(big ? [[() => up, half], [() => even(up, 2 * R, 2), half]] : [])])).forEach(add);
+    return out;
+  }
+  return { read, gray, shrink, box, soft, rgba, crop, even, strips };
+})();
+</script>
 <script>
 (function() {
 if (typeof PDFLib === 'undefined' || typeof pdfjsLib === 'undefined') {
@@ -4012,13 +4332,14 @@ if (side) side.scrollTo({ top: side.scrollHeight, behavior: 'smooth' }); else el
 const segSyncers = [];
 function enhanceSelect(select) {
 const box = document.createElement('div');
-box.className = 'seg' + (select.dataset.seg === 'rows' ? ' rows' : '');
+box.className = 'seg' + (select.dataset.seg === 'rows' ? ' rows' : '') + (select.querySelector('[data-art]') ? ' shapes' : '');
 box.setAttribute('role', 'radiogroup');
 box.setAttribute('aria-label', select.getAttribute('aria-label') || select.labels?.[0]?.textContent || '');
 const buttons = [...select.options].map(option => {
 const b = document.createElement('button');
 b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.value = option.value;
-b.innerHTML = `<span>${escapeHtml(option.textContent)}</span>${option.dataset.sub ? `<small>${escapeHtml(option.dataset.sub)}</small>` : ''}`;
+if (option.dataset.art) { b.innerHTML = `<svg class="shape" aria-hidden="true"><use href="#${option.dataset.art}"/></svg>`; b.title = option.textContent; b.setAttribute('aria-label', option.textContent); }
+else b.innerHTML = `<span>${escapeHtml(option.textContent)}</span>${option.dataset.sub ? `<small>${escapeHtml(option.dataset.sub)}</small>` : ''}`;
 b.addEventListener('click', () => { if (select.value !== option.value) { select.value = option.value; select.dispatchEvent(new Event('change', { bubbles: true })); } });
 box.appendChild(b);
 return b;
@@ -4136,6 +4457,7 @@ b.tabIndex = active ? 0 : -1;
 tabContents.forEach(c => c.classList.toggle('active', c.id === tabName + '-tab'));
 document.body.dataset.tool = tabName;
 if (tabName === 'scan') scanNet();
+if (tabName === 'qr') qrOpen(); else codeStop();
 window.scrollTo(0, 0);
 if (tabName) savePrefs({ lastTab: tabName });
 }
@@ -4152,7 +4474,7 @@ e.preventDefault();
 });
 document.addEventListener('keydown', e => {
 if (!e.altKey || e.ctrlKey || e.metaKey) return;
-const names = ['merge', 'split', 'jpeg', 'ocr', 'scan', 'compress', 'rotate', 'signature'];
+const names = Array.from(tabBtns, b => b.dataset.tab);
 const idx = parseInt(e.key, 10) - 1;
 if (idx >= 0 && idx < names.length && !document.querySelector('.overlay:not([hidden])')) { e.preventDefault(); switchTab(names[idx]); }
 });
@@ -8220,10 +8542,132 @@ const I18N_EN = {
   "หรือลากไฟล์ PDF มาวางในหน้านี้": "or drop PDF files anywhere on this page",
   "หรือลากไฟล์มาวางในหน้านี้": "or drop files anywhere on this page",
   "หรือลากรูปมาวางในหน้านี้": "or drop photos anywhere on this page",
-  "กำลังโหลดตัวช่วยหามุม ครั้งแรก 1.7 MB": "Loading the corner finder, first time only, 1.7 MB"
+  "กำลังโหลดตัวช่วยหามุม ครั้งแรก 1.7 MB": "Loading the corner finder, first time only, 1.7 MB",
+  "สร้าง QR Code": "Create QR code",
+  "ลิงก์ ข้อความ Wi-Fi เบอร์โทร หรืออีเมล": "Link, text, Wi-Fi, phone or email",
+  "ข้อมูลใน QR Code": "What the QR code holds",
+  "เช่น https://example.com หรือข้อความอะไรก็ได้": "e.g. https://example.com, or any text",
+  "ข้อความหรือลิงก์": "Text or link",
+  "ข้อความ / ลิงก์": "Text / link",
+  "โทรศัพท์": "Phone",
+  "อีเมล": "Email",
+  "ชื่อ Wi-Fi": "Wi-Fi name",
+  "รหัสผ่าน": "Password",
+  "การเข้ารหัส": "Security",
+  "ไม่มีรหัสผ่าน": "No password",
+  "เครือข่ายซ่อนชื่อ": "Hidden network",
+  "หมายเลขโทรศัพท์": "Phone number",
+  "ชื่อ (ไม่บังคับ)": "Name (optional)",
+  "ใส่ชื่อด้วย มือถือจะเสนอให้บันทึกเป็นรายชื่อติดต่อ ถ้าไม่ใส่จะเป็นการโทรออก": "With a name, the phone offers to save a contact. Without one, it dials the number.",
+  "อีเมลผู้รับ": "Send to",
+  "หัวข้อ": "Subject",
+  "เนื้อความ": "Message",
+  "ใส่ข้อมูลด้านบน แล้ว QR Code จะขึ้นตรงนี้": "Fill in the box above and your QR code appears here",
+  "ทรงของจุด": "Dot shape",
+  "กรอบมุม": "Corner frame",
+  "จุดกลางมุม": "Corner dot",
+  "สี่เหลี่ยม": "Square",
+  "โค้งมน": "Rounded",
+  "โค้งมนมาก": "Extra rounded",
+  "วงกลม": "Round",
+  "คลาสสิก": "Classy",
+  "คลาสสิกโค้ง": "Classy rounded",
+  "สี QR": "QR color",
+  "พื้นหลัง": "Background",
+  "ดำ": "Black",
+  "เขียวเข้ม": "Dark green",
+  "น้ำตาลแดง": "Red brown",
+  "น้ำเงิน": "Blue",
+  "ขาว": "White",
+  "ครีม": "Cream",
+  "เขียวอ่อน": "Light green",
+  "ส้มอ่อน": "Light orange",
+  "โลโก้ตรงกลาง": "Center logo",
+  "โลโก้ที่เลือก": "Chosen logo",
+  "ลบโลโก้": "Remove logo",
+  "เปลี่ยน": "Change",
+  "ขนาดโลโก้": "Logo size",
+  "ขนาดภาพ": "Image size",
+  "ชนิดไฟล์": "File type",
+  "การแก้ไขข้อผิดพลาด": "Error correction",
+  "ต่ำ (L)": "Low (L)",
+  "ปานกลาง (M)": "Medium (M)",
+  "สูง (Q)": "High (Q)",
+  "สูงสุด (H)": "Highest (H)",
+  "ยิ่งสูง ยิ่งสแกนได้แม้ QR เลอะหรือถูกบังบางส่วน แต่จุดจะถี่ขึ้น": "Higher levels still scan when the code is dirty or partly covered, but the dots get denser",
+  "พิมพ์ข้อมูลก่อน แล้ว QR Code จะขึ้นให้ทันที": "Type something and the QR code appears right away",
+  "กำลังโหลดตัวสร้าง QR Code...": "Loading the QR code maker...",
+  "โหลดตัวสร้าง QR Code ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่": "Could not load the QR code maker. Check your internet connection and try again",
+  "ลองสแกนด้วยมือถือก่อนพิมพ์หรือใช้งานจริง": "Test it with your phone before you print or share it",
+  "ยังไม่ได้ใส่รหัสผ่าน": "No password entered yet",
+  "สี QR สว่างกว่าพื้นหลัง เครื่องสแกนบางรุ่นอ่านไม่ได้": "The QR color is lighter than the background. Some scanners cannot read that",
+  "สี QR กับพื้นหลังใกล้กันเกินไป อาจสแกนยาก": "The QR color and background are too similar. It may be hard to scan",
+  "โลโก้บังบางส่วนของ QR ควรใช้การแก้ไขข้อผิดพลาดระดับ Q หรือ H": "The logo covers part of the code. Use error correction Q or H",
+  "ข้อมูลยาวเกินที่ QR Code เก็บได้ ย่อให้สั้นลง หรือใช้ลิงก์แทน": "This is more than a QR code can hold. Shorten it, or use a link instead",
+  "ข้อมูลยาวเกินไป": "Too long",
+  "ใช้ได้เฉพาะไฟล์รูปภาพ": "Only image files work here",
+  "เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ PNG หรือ JPG": "Could not open this image. Try a PNG or JPG",
+  "บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง": "Could not save the image. Try again",
+  "คัดลอกรูป QR Code แล้ว": "QR code image copied",
+  "เบราว์เซอร์นี้คัดลอกรูปไม่ได้ ใช้ปุ่มดาวน์โหลดแทน": "This browser cannot copy images. Use Download instead",
+  "วางรูปเพื่อใช้เป็นโลโก้": "Drop an image to use as the logo",
+  "เลือกภาพ": "Choose image",
+  "สร้างหรืออ่าน": "Create or read",
+  "เลือกรูปหรือ PDF เพื่ออ่าน QR และบาร์โค้ด": "Choose images or PDFs to read QR codes and barcodes",
+  "อ่าน QR / บาร์โค้ด": "Read QR / barcode",
+  "อ่าน QR และบาร์โค้ด": "Read QR and barcodes",
+  "เลือกรูปหรือ PDF": "Choose image or PDF",
+  "ใช้กล้อง": "Use camera",
+  "สลับกล้อง": "Switch camera",
+  "หยุดกล้อง": "Stop camera",
+  "ผลที่อ่านได้": "Results",
+  "ยังไม่มีรายการ": "Nothing yet",
+  "คัดลอกทั้งหมด": "Copy all",
+  "จากรูป ไฟล์ PDF หรือกล้อง": "From an image, PDF or camera",
+  "ล้างผลที่อ่าน": "Clear results",
+  "ชื่อผู้รับ": "Payee",
+  "เลขประจำตัว": "ID number",
+  "รหัสผู้รับ": "Biller ID",
+  "อ้างอิง 1": "Reference 1",
+  "อ้างอิง 2": "Reference 2",
+  "จำนวนเงิน": "Amount",
+  "QR พร้อมเพย์": "PromptPay QR",
+  "QR รับเงิน": "Payment QR",
+  "เปิดลิงก์": "Open link",
+  "คัดลอกรหัสผ่าน": "Copy password",
+  "โทร": "Call",
+  "เขียนอีเมล": "Write email",
+  "ชื่อ": "Name",
+  "บริษัท": "Company",
+  "รายชื่อติดต่อ": "Contact",
+  "ส่องกล้องไปที่ QR หรือบาร์โค้ด": "Point the camera at a QR code or barcode",
+  "ไม่พบ QR หรือบาร์โค้ด": "No QR code or barcode found",
+  "ภาพไม่ชัด เทียบกับเลขใต้แท่งก่อนใช้": "The image is unclear. Check against the printed digits before you use it",
+  "ไม่พบโค้ดในภาพนี้": "No code found in this image",
+  "ใช้ได้เฉพาะรูปภาพและ PDF": "Only images and PDFs work here",
+  "รออ่านไฟล์ก่อนหน้าให้เสร็จก่อน": "Please wait for the current files to finish",
+  "เปิดภาพนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG": "Could not open this image. Try a JPG or PNG",
+  "ไม่พบโค้ด ลองถ่ายให้ชัด ใกล้ขึ้น และไม่มีแสงสะท้อน": "No code found. Try a sharper, closer photo without glare",
+  "โหลดตัวอ่านโค้ดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่": "Could not load the code reader. Check your internet connection and try again",
+  "ยังไม่ได้อนุญาตให้ใช้กล้อง เปิดสิทธิ์กล้องในเบราว์เซอร์ หรือถ่ายรูปแล้วเลือกรูปแทน": "Camera access is blocked. Allow it in your browser, or take a photo and choose it instead",
+  "ไม่พบกล้องในเครื่องนี้ เลือกรูปแทนได้": "No camera found on this device. You can choose an image instead",
+  "เปิดกล้องไม่ได้ อาจมีโปรแกรมอื่นใช้อยู่": "Could not open the camera. Another app may be using it",
+  "กล้อง": "Camera",
+  "คัดลอกแล้ว": "Copied",
+  "อ่าน QR และบาร์⁠โค้ด": "Read QR and barcodes",
+  "จากรูปถ่าย ไฟล์ PDF หรือส่องด้วยกล้อง": "From photos, PDFs or your camera"
 };
 // ข้อความที่มีค่าแทรก: # = ตัวเลข, * = ข้อความ
 const I18N_PATTERNS = [
+  ["พบ # รายการ • อีก # ภาพไม่พบโค้ด", "Found $1 • no code in $2 other images"],
+  ["พบ # รายการ", "Found $1"],
+  ["กำลังอ่านไฟล์ #/#...", "Reading file $1/$2..."],
+  ["กำลังอ่านไฟล์...", "Reading file..."],
+  ["กำลังอ่านหน้า #/#...", "Reading page $1/$2..."],
+  ["ต้องการล้าง # รายการใช่หรือไม่", "Clear $1 results?"],
+  ["ข้อมูลยาว จึงลดการแก้ไขข้อผิดพลาดเป็นระดับ *", "Long content, so error correction was lowered to $1"],
+  ["ข้อมูลยาว จึงขยายภาพเป็น # px เพื่อให้สแกนได้", "Long content, so the image was enlarged to $1 px to stay scannable"],
+  ["ยาว # จากสูงสุด # ไบต์", "$1 of at most $2 bytes"],
   ["ปรับหน้า # จาก #", "Adjust page $1 of $2"],
   ["กำลังบีบอัดรูป #/#", "Compressing images $1/$2"],
   ["กำลังบีบอัดไฟล์ #/#", "Compressing file $1/$2"],
@@ -8423,7 +8867,8 @@ i18nObserver.observe(document.body, { childList: true, subtree: true, characterD
 [rotateDropZone, rotateFileInput],
 [ocrDropZone, ocrFileInput],
 [scanDropZone, scanFileInput],
-[signatureDropZone, signatureFileInput]
+[signatureDropZone, signatureFileInput],
+[document.getElementById('qr-dropZone'), document.getElementById('qr-fileInput')]
 ].forEach(([zone, input]) => {
 if (!zone || !input) return;
 zone.addEventListener('click', (e) => {
@@ -8497,19 +8942,427 @@ const quickTools=[
   {tab:'merge',icon:'combine',name:'รวมไฟล์',desc:'รวมหลายไฟล์เป็นไฟล์เดียว'}, {tab:'split',icon:'scissors',name:'แยกไฟล์',desc:'ดึงบางหน้า หรือแบ่งเป็นหลายไฟล์'},
   {tab:'jpeg',icon:'image',name:'แปลงเป็นรูป',desc:'PDF เป็น JPEG'}, {tab:'ocr',icon:'scan-text',name:'อ่านข้อความ',desc:'OCR จากสแกนหรือรูปถ่าย เป็น Word หรือ Excel'},
   {tab:'scan',icon:'camera',name:'สแกนเอกสาร',desc:'รูปถ่ายเป็น PDF'}, {tab:'compress',icon:'minimize-2',name:'บีบอัดไฟล์',desc:'ทำให้ไฟล์เล็กลง'},
-  {tab:'rotate',icon:'rotate-cw',name:'หมุนหน้า',desc:'หมุนทั้งไฟล์หรือบางหน้า'}, {tab:'signature',icon:'signature',name:'ลงลายเซ็น',desc:'พิมพ์ เขียน หรือใช้รูป'}
+  {tab:'rotate',icon:'rotate-cw',name:'หมุนหน้า',desc:'หมุนทั้งไฟล์หรือบางหน้า'}, {tab:'signature',icon:'signature',name:'ลงลายเซ็น',desc:'พิมพ์ เขียน หรือใช้รูป'},
+  {tab:'qr',icon:'qr-code',name:'สร้าง QR Code',desc:'ลิงก์ ข้อความ Wi-Fi เบอร์โทร หรืออีเมล',go:()=>qrGo('make')}, {tab:'qr',icon:'barcode',name:'อ่าน QR และบาร์โค้ด',desc:'จากรูป ไฟล์ PDF หรือกล้อง',go:()=>qrGo('read')}
 ];
 const quickPalette=document.getElementById('quickPalette'), quickSearchInput=document.getElementById('quickSearchInput'), quickResults=document.getElementById('quickResults'); let quickIndex=0;
-function renderQuickResults(){ const q=quickSearchInput.value.trim().toLowerCase(); const rows=quickTools.filter(x=>(x.name+' '+x.desc+' '+x.tab+' '+i18nDynamic(x.name)+' '+i18nDynamic(x.desc)).toLowerCase().includes(q)); quickIndex=Math.min(quickIndex,Math.max(0,rows.length-1)); quickResults.innerHTML=''; rows.forEach((x,i)=>{const b=document.createElement('button');b.type='button';b.className='quick-item'+(i===quickIndex?' active':'');b.dataset.toolColor=x.tab;b.innerHTML=`${ic(x.icon)}<span><strong>${x.name}</strong><small>${x.desc}</small></span>`;b.onclick=()=>{switchTab(x.tab);closeQuick();};quickResults.appendChild(b);});}
+function renderQuickResults(){ const q=quickSearchInput.value.trim().toLowerCase(); const rows=quickTools.filter(x=>(x.name+' '+x.desc+' '+x.tab+' '+i18nDynamic(x.name)+' '+i18nDynamic(x.desc)).toLowerCase().includes(q)); quickIndex=Math.min(quickIndex,Math.max(0,rows.length-1)); quickResults.innerHTML=''; rows.forEach((x,i)=>{const b=document.createElement('button');b.type='button';b.className='quick-item'+(i===quickIndex?' active':'');b.dataset.toolColor=x.tab;b.innerHTML=`${ic(x.icon)}<span><strong>${x.name}</strong><small>${x.desc}</small></span>`;b.onclick=()=>{x.go?.();switchTab(x.tab);closeQuick();};quickResults.appendChild(b);});}
 function openQuick(){quickPalette.hidden=false;quickSearchInput.value='';quickIndex=0;renderQuickResults();setTimeout(()=>quickSearchInput.focus(),0)} function closeQuick(){quickPalette.hidden=true}
 document.getElementById('quickToolsBtn').addEventListener('click',openQuick);document.getElementById('quickCloseBtn').addEventListener('click',closeQuick);quickPalette.addEventListener('click',e=>{if(e.target===quickPalette)closeQuick()});quickSearchInput.addEventListener('input',()=>{quickIndex=0;renderQuickResults()});quickSearchInput.addEventListener('keydown',e=>{const items=[...quickResults.children];if(e.key==='ArrowDown'){quickIndex=Math.min(items.length-1,quickIndex+1);renderQuickResults();e.preventDefault()}else if(e.key==='ArrowUp'){quickIndex=Math.max(0,quickIndex-1);renderQuickResults();e.preventDefault()}else if(e.key==='Enter'){items[quickIndex]?.click()}});
 const helpOverlay=document.getElementById('helpOverlay'); function closeHelp(){helpOverlay.hidden=true} document.getElementById('helpBtn').onclick=()=>{helpOverlay.hidden=false;document.getElementById('helpCloseBtn').focus()};document.getElementById('helpCloseBtn').onclick=closeHelp;helpOverlay.addEventListener('click',e=>{if(e.target===helpOverlay)closeHelp()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeQuick();closeHelp()} if(e.key==='/'&&!/input|textarea|select/i.test(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable&&!document.querySelector('.overlay:not([hidden])')){e.preventDefault();openQuick();}});
 
+// ========== สร้าง QR Code ==========
+const qr$ = id => document.getElementById('qr-' + id);
+const qrType = qr$('type'), qrStage = qr$('stage'), qrView = qr$('view'), qrNote = qr$('note'), qrStatus = qr$('status'), qrSize = qr$('size'), qrEcc = qr$('ecc'), qrFormat = qr$('format'), qrLogoSize = qr$('logoSize'), qrLogoInput = qr$('logoInput'), qrTabBtn = document.querySelector('.tab-btn[data-tab="qr"]');
+const QR_LIB = 'https://cdn.jsdelivr.net/npm/qr-code-styling@1.9.2/lib/qr-code-styling.js';
+const QR_LEVELS = ['H', 'Q', 'M', 'L'], QR_MAX = 2953, QR_HINT = 'ลองสแกนด้วยมือถือก่อนพิมพ์หรือใช้งานจริง';
+/* plan = QR ที่แสดงอยู่: { data, level, count: จำนวนช่องต่อด้าน, size: ขนาดภาพจริง } หรือ null */
+const qrState = { ink: '#1c1a17', paper: '#ffffff', logo: null, plan: null, run: 0, timer: 0, dirty: false, eccBefore: null };
+
+// ตัวสร้าง QR โหลดเมื่อเปิดเครื่องมือนี้ครั้งแรก
+let qrLibWait = null;
+function qrLib() {
+if (window.QRCodeStyling) return Promise.resolve();
+return qrLibWait || (qrLibWait = new Promise((ok, no) => {
+const s = document.createElement('script'); s.src = QR_LIB; s.onload = ok;
+s.onerror = () => { s.remove(); qrLibWait = null; no(new Error('qr library')); };
+document.head.appendChild(s);
+}));
+}
+
+// ---- ข้อมูลที่จะอยู่ใน QR ----
+function qrData() {
+const v = id => qr$(id).value.trim();
+if (qrType.value === 'text') return v('text');
+if (qrType.value === 'wifi') {
+const name = v('ssid'), sec = qr$('security').value, esc = s => s.replace(/([\\;,:"])/g, '\\$1');
+return name && `WIFI:T:${sec};S:${esc(name)};${sec === 'nopass' ? '' : `P:${esc(qr$('password').value)};`}${qr$('hidden').checked ? 'H:true;' : ''};`;
+}
+if (qrType.value === 'tel') {
+const tel = v('phone').replace(/[^\d+]/g, ''), name = v('name').replace(/\s+/g, ' ').replace(/([\\;,])/g, '\\$1');
+return tel && (name ? `BEGIN:VCARD\nVERSION:3.0\nFN:${name}\nN:;${name};;;\nTEL;TYPE=CELL:${tel}\nEND:VCARD` : `tel:${tel}`);
+}
+const to = v('mailTo'), q = [['subject', v('mailSubject')], ['body', v('mailBody')]].filter(p => p[1]).map(p => `${p[0]}=${encodeURIComponent(p[1])}`);
+return to && `mailto:${to}${q.length ? '?' + q.join('&') : ''}`;
+}
+// ไลบรารีเก็บตัวอักษรละ 1 ไบต์ จึงส่งเป็นไบต์ UTF-8 ให้ ภาษาไทยจะได้ไม่เพี้ยน
+const qrBytes = s => { const b = new TextEncoder().encode(s); let out = ''; for (let i = 0; i < b.length; i++) out += String.fromCharCode(b[i]); return out; };
+
+// ---- วาด ----
+function qrOptions(type, size, plan) {
+const cell = Math.max(1, Math.floor(size / (plan.count + 8))), margin = Math.floor((size - cell * plan.count) / 2); // ขอบว่างรอบ QR อย่างน้อย 4 ช่องตามมาตรฐาน
+const o = { type, width: size, height: size, margin, data: plan.data, qrOptions: { errorCorrectionLevel: plan.level },
+dotsOptions: { color: qrState.ink, type: qr$('dot').value }, cornersSquareOptions: { color: qrState.ink, type: qr$('eye').value }, cornersDotOptions: { color: qrState.ink, type: qr$('pupil').value }, backgroundOptions: { color: qrState.paper } };
+if (qrState.logo) { o.image = qrState.logo; o.imageOptions = { crossOrigin: 'anonymous', margin: Math.round(size * 6 / 320), imageSize: qrLogoSize.value / 100 }; }
+return o;
+}
+// ถ้าข้อมูลยาวเกินระดับที่เลือก จะลดระดับการแก้ไขข้อผิดพลาดลงจนใส่ได้
+function qrPlan(text) {
+const data = qrBytes(text);
+for (const level of QR_LEVELS.slice(QR_LEVELS.indexOf(qrEcc.value))) {
+try {
+const count = new QRCodeStyling({ type: 'svg', width: 1000, height: 1000, data, qrOptions: { errorCorrectionLevel: level } })._qr.getModuleCount();
+return { data, level, count, size: Math.max(+qrSize.value, (count + 8) * 4) }; // เล็กกว่าช่องละ 4 พิกเซล มือถืออ่านไม่ติด
+} catch (e) { /* ยาวเกินระดับนี้ */ }
+}
+return null;
+}
+function qrLight(hex) {
+const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function qrNotes(text, plan) {
+const out = [], ink = qrLight(qrState.ink), paper = qrLight(qrState.paper);
+if (qrType.value === 'wifi' && qr$('security').value !== 'nopass' && !qr$('password').value) out.push('ยังไม่ได้ใส่รหัสผ่าน');
+if (ink > paper) out.push('สี QR สว่างกว่าพื้นหลัง เครื่องสแกนบางรุ่นอ่านไม่ได้');
+else if ((paper + 0.05) / (ink + 0.05) < 4) out.push('สี QR กับพื้นหลังใกล้กันเกินไป อาจสแกนยาก');
+if (plan.level !== qrEcc.value) out.push(`ข้อมูลยาว จึงลดการแก้ไขข้อผิดพลาดเป็นระดับ ${plan.level}`);
+if (qrState.logo && (plan.level === 'M' || plan.level === 'L')) out.push('โลโก้บังบางส่วนของ QR ควรใช้การแก้ไขข้อผิดพลาดระดับ Q หรือ H');
+if (plan.size > +qrSize.value) out.push(`ข้อมูลยาว จึงขยายภาพเป็น ${plan.size} px เพื่อให้สแกนได้`);
+return out;
+}
+function qrShowNotes(notes) { qrNote.innerHTML = notes.map(n => `<p>${escapeHtml(n)}</p>`).join(''); qrNote.hidden = !notes.length; }
+function qrReady(plan) {
+qrState.plan = plan; qrState.dirty = false;
+qrStage.dataset.state = plan ? 'ready' : 'empty';
+if (!plan) qrView.replaceChildren();
+[qr$('downloadBtn'), qr$('copyBtn')].forEach(b => { b.disabled = !plan; });
+qr$('sizeValue').textContent = `${plan ? plan.size : qrSize.value} px`;
+}
+async function qrRender() {
+clearTimeout(qrState.timer); qrState.dirty = true;
+const run = ++qrState.run, text = qrData(), bytes = new TextEncoder().encode(text).length;
+codeSync();
+const long = bytes > 1500; qr$('count').textContent = long ? `ยาว ${bytes.toLocaleString('en-US')} จากสูงสุด ${QR_MAX.toLocaleString('en-US')} ไบต์` : ''; qr$('count').classList.toggle('over', bytes > QR_MAX);
+if (!text) { qrReady(null); qrShowNotes([]); qrStatus.textContent = 'พิมพ์ข้อมูลก่อน แล้ว QR Code จะขึ้นให้ทันที'; return; }
+if (!window.QRCodeStyling) {
+qrStatus.textContent = 'กำลังโหลดตัวสร้าง QR Code...';
+try { await qrLib(); } catch (e) { if (run === qrState.run) { qrReady(null); qrStatus.textContent = 'โหลดตัวสร้าง QR Code ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่'; } return; }
+if (run !== qrState.run) return;
+}
+const plan = qrPlan(text);
+if (!plan) { qrReady(null); qrShowNotes(['ข้อมูลยาวเกินที่ QR Code เก็บได้ ย่อให้สั้นลง หรือใช้ลิงก์แทน']); qrStatus.textContent = 'ข้อมูลยาวเกินไป'; return; }
+const box = document.createElement('div'), q = new QRCodeStyling(qrOptions('canvas', 1000, plan));
+q.append(box);
+try { await q._canvasDrawingPromise; } catch (e) { console.warn(e); }
+if (run !== qrState.run) return;
+qrView.replaceChildren(...box.childNodes);
+qrReady(plan); qrShowNotes(qrNotes(text, plan)); qrStatus.textContent = QR_HINT;
+}
+function qrLater() { clearTimeout(qrState.timer); qrState.dirty = true; qrState.timer = setTimeout(qrRender, 180); }
+async function qrFile(ext) {
+if (qrState.dirty) await qrRender(); // กดทันทีหลังพิมพ์ ต้องได้ข้อมูลล่าสุด
+const { plan } = qrState; if (!plan) throw new Error('no data');
+const blob = await new QRCodeStyling(qrOptions(ext === 'svg' ? 'svg' : 'canvas', plan.size, plan)).getRawData(ext);
+return ext === 'svg' ? qrPlainSvg(await blob.text(), plan) : blob;
+}
+// SVG จากไลบรารีเป็นสีทึบที่ถูกตัดด้วย clip-path เวลาย่อขยายจะเห็นรอยต่อระหว่างจุด จึงเปลี่ยนเป็นรูปทรงจริงที่ซ้อนกันเล็กน้อย
+function qrPlainSvg(text, plan) {
+const doc = new DOMParser().parseFromString(text, 'image/svg+xml'), NS = 'http://www.w3.org/2000/svg', seam = (plan.size / (plan.count + 8) * 0.1).toFixed(2);
+doc.querySelectorAll('[clip-path]').forEach(el => {
+const clip = doc.getElementById((/#([^)'"]+)/.exec(el.getAttribute('clip-path')) || [])[1]); if (!clip) return;
+const g = doc.createElementNS(NS, 'g'), color = el.getAttribute('fill');
+g.setAttribute('fill', color);
+if (/dot-color/.test(clip.id) && !/corners/.test(clip.id) && qr$('dot').value !== 'dots') { g.setAttribute('stroke', color); g.setAttribute('stroke-width', seam); }
+g.append(...clip.childNodes); g.querySelectorAll('[clip-rule]').forEach(n => { n.setAttribute('fill-rule', n.getAttribute('clip-rule')); n.removeAttribute('clip-rule'); });
+el.replaceWith(g); clip.remove();
+});
+return new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' });
+}
+
+// ---- สีและรูปแบบ: จำไว้ใช้ครั้งหน้า ----
+function qrSave() { savePrefs({ qr: { ink: qrState.ink, paper: qrState.paper, dot: qr$('dot').value, eye: qr$('eye').value, pupil: qr$('pupil').value, size: qrSize.value, ecc: qrState.eccBefore || qrEcc.value, format: qrFormat.value } }); }
+function qrRestore(p) {
+if (!p) return;
+['ink', 'paper'].forEach(k => { if (/^#[0-9a-f]{6}$/i.test(p[k])) qrState[k] = p[k]; });
+['dot', 'eye', 'pupil', 'ecc', 'format'].forEach(k => { const s = qr$(k); if ([...s.options].some(o => o.value === p[k])) s.value = p[k]; });
+if (+p.size >= +qrSize.min && +p.size <= +qrSize.max) qrSize.value = p.size;
+}
+function qrColors() {
+document.querySelectorAll('#qr-tab [data-qr-color]').forEach(row => {
+const value = qrState[row.dataset.qrColor];
+row.querySelectorAll('.ink').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === value)));
+row.querySelector('input').value = value;
+});
+}
+document.querySelectorAll('#qr-tab [data-qr-color]').forEach(row => {
+const set = value => { qrState[row.dataset.qrColor] = value; qrColors(); qrSave(); qrLater(); };
+row.addEventListener('click', e => { const b = e.target.closest('.ink'); if (b) set(b.dataset.color); });
+row.querySelector('input').addEventListener('input', e => set(e.target.value));
+});
+['dot', 'eye', 'pupil'].forEach(k => qr$(k).addEventListener('change', () => { qrSave(); qrRender(); }));
+qrFormat.addEventListener('change', qrSave);
+qrEcc.addEventListener('change', () => { qrState.eccBefore = null; qrSave(); qrRender(); });
+qrSize.addEventListener('input', () => { qr$('sizeValue').textContent = `${qrSize.value} px`; qrSave(); qrLater(); });
+
+// ---- เนื้อหา ----
+function qrPanes() { document.querySelectorAll('#qr-tab [data-pane]').forEach(p => { p.hidden = p.dataset.pane !== qrType.value; }); qr$('passwordField').hidden = qr$('security').value === 'nopass'; }
+qrType.addEventListener('change', () => { qrPanes(); qrRender(); });
+qr$('security').addEventListener('change', qrPanes);
+qr$('form').addEventListener('input', e => { if (e.target !== qrType) qrLater(); });
+qr$('clearBtn').addEventListener('click', async () => {
+if (qrReading()) {
+if (codeState.list.length > 1 && !await showConfirm({ title: 'ล้างผลที่อ่าน', message: `ต้องการล้าง ${codeState.list.length} รายการใช่หรือไม่`, okLabel: 'ล้าง' })) return;
+codeClear(); return;
+}
+qr$('form').querySelectorAll('input:not([type=checkbox]), textarea').forEach(i => { i.value = ''; });
+qr$('hidden').checked = false; qrLogoClear(); qrRender();
+});
+
+// ---- โลโก้ ----
+async function qrLogoFrom(file) {
+const url = URL.createObjectURL(file), img = new Image();
+try {
+img.src = url; await img.decode();
+if (file.type === 'image/svg+xml') return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+const k = Math.min(1, 480 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+return c.toDataURL('image/png');
+} finally { URL.revokeObjectURL(url); }
+}
+async function qrSetLogo(file) {
+if (!file) return;
+if (!/^image\//.test(file.type)) { showToast('ใช้ได้เฉพาะไฟล์รูปภาพ', 'error', 4200); return; }
+try { qrState.logo = await qrLogoFrom(file); } catch (e) { showToast('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ PNG หรือ JPG', 'error', 4200); return; }
+qr$('logoThumb').src = qrState.logo; qr$('logoRow').dataset.on = '1'; qr$('logoSizeField').hidden = false;
+if (qrEcc.value === 'L' || qrEcc.value === 'M') { qrState.eccBefore = qrEcc.value; qrEcc.value = 'H'; }
+qrRender();
+}
+function qrLogoClear() {
+qrState.logo = null; qrLogoInput.value = ''; qr$('logoThumb').removeAttribute('src'); qr$('logoRow').dataset.on = '0'; qr$('logoSizeField').hidden = true;
+if (qrState.eccBefore) { qrEcc.value = qrState.eccBefore; qrState.eccBefore = null; }
+}
+qrLogoInput.addEventListener('change', () => { qrSetLogo(qrLogoInput.files[0]); qrLogoInput.value = ''; });
+qr$('logoClear').addEventListener('click', () => { qrLogoClear(); qrRender(); });
+qrLogoSize.addEventListener('input', () => { qr$('logoSizeValue').textContent = `${qrLogoSize.value}%`; qrLater(); });
+
+// ---- ดาวน์โหลด คัดลอก ----
+qr$('downloadBtn').addEventListener('click', async () => {
+const ext = qrFormat.value;
+try { ocrDownload(await qrFile(ext), `qrcode.${ext === 'jpeg' ? 'jpg' : ext}`); } catch (e) { console.error(e); showToast('บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง', 'error', 4200); }
+});
+qr$('copyBtn').addEventListener('click', async () => {
+// ส่งเป็น Promise ให้ ClipboardItem ตั้งแต่ตอนกด ไม่อย่างนั้น Safari ไม่ยอมให้คัดลอก
+try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': qrFile('png') })]); showToast('คัดลอกรูป QR Code แล้ว', 'success'); }
+catch (e) { console.warn(e); showToast('เบราว์เซอร์นี้คัดลอกรูปไม่ได้ ใช้ปุ่มดาวน์โหลดแทน', 'error', 4200); }
+});
+/* อ่าน QR และบาร์โค้ด: shots = ภาพที่ใส่มา, list = ค่าที่อ่านได้ (ไม่ซ้ำ) เลข n ของรายการตรงกับเลขบนภาพ */
+const qrTab = document.getElementById('qr-tab'), qrMode = qr$('mode'), codeList = qr$('list'), codeShots = qr$('shots'), codeStatus = qr$('readStatus'), codeCam = qr$('camera'), codeVideo = qr$('video'), codeMarks = qr$('marks');
+const CODE_LIB = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/', CODE_SIDE = 4096, CODE_PIXELS = 16e6;
+const CODE_NAMES = { QRCode: 'QR Code', MicroQRCode: 'Micro QR', RMQRCode: 'rMQR', EAN13: 'EAN-13', EAN8: 'EAN-8', UPCA: 'UPC-A', UPCE: 'UPC-E', Code128: 'Code 128', Code39: 'Code 39', Code39Std: 'Code 39', Code39Ext: 'Code 39', Code93: 'Code 93', DataMatrix: 'Data Matrix', MicroPDF417: 'Micro PDF417', ITF14: 'ITF-14', AztecCode: 'Aztec' };
+const codeState = { shots: [], list: [], busy: false, run: 0, worker: null, jobs: new Map(), next: 1, cam: null, missed: 0 };
+const qrReading = () => qrMode.value === 'read';
+
+// ---- ตัวอ่านทำงานเบื้องหลัง โหลดเมื่อเปิดโหมดอ่านครั้งแรก ----
+function codeWorker() {
+if (codeState.worker) return codeState.worker;
+const url = URL.createObjectURL(new Blob([`importScripts('${CODE_LIB}iife/reader/index.js');
+${document.getElementById('code-engine').textContent}
+const ready = ZXingWASM.prepareZXingModule({ overrides: { locateFile: (f, d) => (f.endsWith('.wasm') ? '${CODE_LIB}reader/' + f : d + f) }, fireImmediately: true });
+ready.catch(() => {});
+self.onmessage = async ({ data }) => { try { await ready; self.postMessage({ id: data.id, r: data.im ? await CodeReader.read(ZXingWASM, data.im, data.how) : null }); } catch (e) { self.postMessage({ id: data.id, error: String(e && e.message || e), dead: !data.im }); } };`], { type: 'text/javascript' }));
+const w = new Worker(url); setTimeout(() => URL.revokeObjectURL(url), 30000);
+const fail = message => { if (codeState.worker === w) codeState.worker = null; w.terminate(); const jobs = [...codeState.jobs.values()]; codeState.jobs.clear(); jobs.forEach(j => j.no(new Error(message))); };
+w.onmessage = ({ data }) => { const j = codeState.jobs.get(data.id); codeState.jobs.delete(data.id); if (data.dead) { j?.no(new Error('code library')); fail('code library'); } else if (data.error) j?.no(new Error(data.error)); else j?.ok(data.r); };
+w.onerror = e => { e.preventDefault?.(); fail('code library'); };
+return (codeState.worker = w);
+}
+function codeJob(im, how) { return new Promise((ok, no) => { const id = codeState.next++; codeState.jobs.set(id, { ok, no }); try { codeWorker().postMessage({ id, im, how }, im ? [im.data.buffer] : []); } catch (e) { codeState.jobs.delete(id); no(e); } }); }
+const codePixels = c => { const { data, width, height } = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return { data, width, height }; };
+
+// ---- ความหมายของข้อมูล ----
+function codePay(text) { // QR รับเงินมาตรฐาน EMV (พร้อมเพย์)
+if (!/^000201/.test(text) || !/6304[0-9A-F]{4}$/i.test(text)) return null;
+let crc = 0xFFFF; for (let i = 0; i < text.length - 4; i++) { crc ^= text.charCodeAt(i) << 8; for (let k = 0; k < 8; k++) crc = crc & 0x8000 ? (crc << 1 ^ 0x1021) & 0xFFFF : crc << 1 & 0xFFFF; }
+if (crc !== parseInt(text.slice(-4), 16)) return null;
+const tlv = s => { const o = {}; for (let i = 0; i + 4 <= s.length;) { const n = +s.slice(i + 2, i + 4); if (!Number.isFinite(n) || i + 4 + n > s.length) return null; o[s.slice(i, i + 2)] = s.slice(i + 4, i + 4 + n); i += 4 + n; } return o; };
+const t = tlv(text); if (!t) return null;
+const me = tlv(t['29'] || '') || {}, bill = tlv(t['30'] || '') || {}, rows = [], thai = me['00'] === 'A000000677010111' || bill['00'] === 'A000000677010112';
+if (t['59']) rows.push(['ชื่อผู้รับ', t['59']]);
+if (me['01']) rows.push(['หมายเลขโทรศัพท์', me['01'].replace(/^0066/, '0')]); if (me['02']) rows.push(['เลขประจำตัว', me['02']]); if (me['03']) rows.push(['e-Wallet', me['03']]);
+if (bill['01']) rows.push(['รหัสผู้รับ', bill['01']]); if (bill['02']) rows.push(['อ้างอิง 1', bill['02']]); if (bill['03']) rows.push(['อ้างอิง 2', bill['03']]);
+if (t['54']) rows.push(['จำนวนเงิน', t['54'] + (t['53'] === '764' ? ' ฿' : '')]);
+return { kind: thai ? 'QR พร้อมเพย์' : 'QR รับเงิน', rows };
+}
+function codeMeaning(text) {
+const plain = s => s.replace(/\\(.)/g, '$1');
+let m;
+if (/^(https?:\/\/|www\.)[^\s]+$/i.test(text)) { try { const u = new URL(/^www\./i.test(text) ? 'https://' + text : text); return { link: [u.href, 'เปิดลิงก์'] }; } catch (e) { return {}; } }
+if (/^WIFI:/i.test(text)) {
+const f = {}; for (const x of text.slice(5).matchAll(/([A-Z]+):((?:\\.|[^;\\])*);/gi)) f[x[1].toUpperCase()] = plain(x[2]);
+if (f.S) return { kind: 'Wi-Fi', rows: [['ชื่อ Wi-Fi', f.S], ...(f.P ? [['รหัสผ่าน', f.P]] : []), ['การเข้ารหัส', !f.T || /^nopass$/i.test(f.T) ? 'ไม่มีรหัสผ่าน' : f.T]], copy: f.P && [f.P, 'คัดลอกรหัสผ่าน'] };
+}
+if ((m = /^tel:([\d+*#() .-]+)$/i.exec(text))) return { kind: 'โทรศัพท์', rows: [['หมายเลขโทรศัพท์', m[1]]], copy: [m[1], 'คัดลอก'], link: ['tel:' + m[1].replace(/[^\d+*#]/g, ''), 'โทร'] };
+if ((m = /^mailto:([^?\s]+)(?:\?(.*))?$/i.exec(text))) { const q = new URLSearchParams(m[2] || ''), rows = [['อีเมลผู้รับ', m[1]]]; if (q.get('subject')) rows.push(['หัวข้อ', q.get('subject')]); if (q.get('body')) rows.push(['เนื้อความ', q.get('body')]); return { kind: 'อีเมล', rows, link: [text, 'เขียนอีเมล'] }; }
+if (/^(BEGIN:VCARD|MECARD:)/i.test(text)) {
+const card = /^MECARD/i.test(text), rows = [], sep = card ? ';' : '\n', lines = (card ? text.slice(7).replace(/([^\\]);/g, '$1\n') : text.replace(/\r/g, '')).split('\n');
+for (const [tag, name] of [[card ? 'N' : 'FN', 'ชื่อ'], ['ORG', 'บริษัท'], ['TEL', 'หมายเลขโทรศัพท์'], ['EMAIL', 'อีเมล']]) for (const l of lines) { const x = new RegExp(`^${tag}(?:;[^:]*)?:(.+)$`, 'i').exec(l); if (x) rows.push([name, plain(x[1]).replace(/;+/g, ' ').trim()]); }
+if (rows.length) return { kind: 'รายชื่อติดต่อ', rows };
+}
+const pay = codePay(text); if (pay) return pay;
+return {};
+}
+
+// ---- หน้าจอ ----
+function codeSync() {
+const reading = qrReading(), any = codeState.shots.length || codeState.list.length || codeState.busy || codeState.cam;
+qrTab.dataset.mode = qrMode.value; qrTab.dataset.loaded = reading && !any ? '0' : '1';
+qr$('clearBtn').hidden = reading ? !any : !qrData() && !qrState.logo;
+qrTabBtn.classList.toggle('has-file', !!(codeState.list.length || qrData()));
+qr$('copyAllBtn').disabled = !codeState.list.length;
+qr$('cameraBtn').hidden = !!codeState.cam;
+}
+function codeSummary() {
+const n = codeState.list.length;
+codeStatus.textContent = codeState.cam ? (n ? `พบ ${n} รายการ` : 'ส่องกล้องไปที่ QR หรือบาร์โค้ด') : n ? `พบ ${n} รายการ` + (codeState.missed ? ` • อีก ${codeState.missed} ภาพไม่พบโค้ด` : '') : codeState.shots.length ? 'ไม่พบ QR หรือบาร์โค้ด' : '';
+}
+function codeItemHtml(c) {
+const m = codeMeaning(c.text), copy = m.copy || [c.text, 'คัดลอก'];
+const body = m.rows ? `<dl>${m.rows.map(([k, v]) => `<dt>${k}</dt><dd${v === 'ไม่มีรหัสผ่าน' ? '' : ' data-i18n-ignore'}>${escapeHtml(v)}</dd>`).join('')}</dl>` : `<div class="code-text" data-i18n-ignore>${escapeHtml(c.text)}</div>`;
+return `<article class="code-item" data-n="${c.n}"><header><span class="flag">${c.n}</span><strong>${m.kind || escapeHtml(CODE_NAMES[c.format] || c.format)}</strong><small data-i18n-ignore>${escapeHtml(c.from)}</small></header>${body}${c.sure ? '' : '<p class="code-doubt">ภาพไม่ชัด เทียบกับเลขใต้แท่งก่อนใช้</p>'}<div class="chip-row"><button type="button" class="chip" data-copy="${escapeAttr(copy[0])}">${ic('copy')}${copy[1]}</button>${m.link ? `<a class="chip" href="${escapeAttr(m.link[0])}" target="_blank" rel="noopener noreferrer" data-pdf-preview-bypass="1">${ic('external-link')}${m.link[1]}</a>` : ''}</div></article>`;
+}
+function codeAdd(r, from) { // คืนเลขของรายการ ค่าที่ซ้ำใช้เลขเดิม
+let c = codeState.list.find(x => x.text === r.text && x.format === r.format);
+if (c) { if (r.sure && !c.sure) { c.sure = true; codeList.querySelector(`[data-n="${c.n}"] .code-doubt`)?.remove(); } return c; }
+c = { n: codeState.list.length + 1, text: r.text, format: r.format, sure: r.sure, from };
+codeState.list.push(c); codeList.insertAdjacentHTML('beforeend', codeItemHtml(c));
+return c;
+}
+const codeOutline = (codes, w, h) => codes.map(({ n, at }) => {
+// บาร์โค้ดแท่งได้มาเป็นเส้นเดียว ขยายให้เห็นเป็นแถบ
+let q = at.map(p => [p[0] * w, p[1] * h]); const L = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) || 1, T = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]), need = Math.max(0, L * 0.12 - T) / 2, nx = -(q[1][1] - q[0][1]) / L * need, ny = (q[1][0] - q[0][0]) / L * need;
+q = [[q[0][0] - nx, q[0][1] - ny], [q[1][0] - nx, q[1][1] - ny], [q[2][0] + nx, q[2][1] + ny], [q[3][0] + nx, q[3][1] + ny]];
+const s = Math.max(w, h) / 40, x = Math.min(...q.map(p => p[0])), y = Math.min(...q.map(p => p[1]));
+return `<polygon points="${q.map(p => p.map(v => v.toFixed(1)).join()).join(' ')}"/>${n ? `<g transform="translate(${Math.max(s, x).toFixed(1)} ${Math.max(s, y).toFixed(1)})"><circle r="${s.toFixed(1)}"/><text y="${(s * 0.36).toFixed(1)}" font-size="${s.toFixed(1)}">${n}</text></g>` : ''}`;
+}).join('');
+function codeShot(canvas, name, codes) {
+const k = Math.min(1, 1100 / Math.max(canvas.width, canvas.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(canvas.width * k)); c.height = Math.max(1, Math.round(canvas.height * k));
+const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, 0, 0, c.width, c.height);
+const f = document.createElement('figure'); f.className = 'code-shot'; f.innerHTML = `<div class="code-photo" style="--ar:${(c.width / c.height).toFixed(4)}"><svg viewBox="0 0 ${c.width} ${c.height}" aria-hidden="true">${codeOutline(codes, c.width, c.height)}</svg></div><figcaption><span data-i18n-ignore>${escapeHtml(name)}</span>${codes.length ? '' : '<b>ไม่พบโค้ดในภาพนี้</b>'}</figcaption>`;
+f.firstChild.prepend(c); codeShots.appendChild(f); codeState.shots.push(f); codeShots.classList.toggle('lots', codeState.shots.length > 1);
+}
+
+// ---- อ่านจากไฟล์ ----
+async function codeRead(canvas, name, how) {
+const run = codeState.run, r = await codeJob(codePixels(canvas), how);
+const row = v => Math.round((v.at[0][1] + v.at[2][1]) / 0.12); // เรียงเลขจากบนลงล่าง ซ้ายไปขวา
+return run === codeState.run ? r.sort((p, q) => row(p) - row(q) || p.at[0][0] - q.at[0][0]).map(v => ({ n: codeAdd(v, name).n, at: v.at })) : [];
+}
+async function codeFiles(fileList) {
+const files = Array.from(fileList || []).filter(f => isPdfFile(f) || /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name));
+if (!files.length) { if (fileList && fileList.length) setLoadError('qr', 'ใช้ได้เฉพาะรูปภาพและ PDF'); return; }
+if (codeState.busy) { showToast('รออ่านไฟล์ก่อนหน้าให้เสร็จก่อน'); return; }
+codeStop(); setLoadError('qr', '');
+const run = codeState.run, live = () => run === codeState.run; codeState.busy = true; codeSync();
+const say = t => { codeStatus.textContent = t; };
+let broken = null;
+try {
+for (let i = 0; i < files.length && live(); i++) {
+const f = files[i], of = files.length > 1 ? ` ${i + 1}/${files.length}` : ''; say(`กำลังอ่านไฟล์${of}...`);
+try {
+if (isPdfFile(f)) {
+const pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; let seen = 0, first = null;
+for (let p = 1; p <= pdf.numPages && live(); p++) {
+if (pdf.numPages > 1) say(`กำลังอ่านหน้า ${p}/${pdf.numPages}...`);
+const page = await pdf.getPage(p), v1 = page.getViewport({ scale: 1 }), k = Math.min(240 / 72, CODE_SIDE / Math.max(v1.width, v1.height), Math.sqrt(CODE_PIXELS / (v1.width * v1.height))), v = page.getViewport({ scale: k }), c = document.createElement('canvas');
+c.width = Math.round(v.width); c.height = Math.round(v.height); await page.render({ canvasContext: c.getContext('2d', { willReadFrequently: true }), viewport: v }).promise;
+const name = pdf.numPages > 1 ? `${f.name} • ${p}` : f.name, codes = await codeRead(c, name, { light: pdf.numPages > 3 }); if (!live()) return;
+if (codes.length) { codeShot(c, name, codes); seen++; } else if (p === 1) { first = document.createElement('canvas'); first.width = Math.round(c.width / 3); first.height = Math.round(c.height / 3); first.getContext('2d').drawImage(c, 0, 0, first.width, first.height); }
+c.width = c.height = 0; page.cleanup(); codeSync();
+}
+if (live() && !seen && first) { codeShot(first, f.name, []); codeState.missed++; }
+pdf.destroy();
+} else {
+const url = URL.createObjectURL(f); let img;
+try { img = await scanLoadImage(url); } finally { URL.revokeObjectURL(url); }
+const c = scanDraw(img, CODE_SIDE, CODE_PIXELS), codes = await codeRead(c, f.name, {}); if (!live()) return;
+codeShot(c, f.name, codes); if (!codes.length) codeState.missed++;
+c.width = c.height = 0;
+}
+} catch (e) { if (!live()) return; if (e.message === 'code library') throw e; console.warn(e); broken = isPdfFile(f) ? loadErrorText(e) : 'เปิดภาพนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG'; }
+codeSync();
+}
+if (!live()) return;
+codeState.busy = false; codeSync(); codeSummary();
+if (broken) setLoadError('qr', broken);
+else if (!codeState.list.length) showToast('ไม่พบโค้ด ลองถ่ายให้ชัด ใกล้ขึ้น และไม่มีแสงสะท้อน', 'info', 5200);
+} catch (e) {
+if (!live()) return;
+console.error(e); codeState.busy = false; codeSync(); codeStatus.textContent = 'โหลดตัวอ่านโค้ดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่'; setLoadError('qr', 'โหลดตัวอ่านโค้ดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่');
+}
+}
+
+// ---- กล้องสด ----
+function codeStop() {
+const cam = codeState.cam; if (!cam) return;
+codeState.cam = null; cam.stream.getTracks().forEach(t => t.stop()); codeVideo.srcObject = null; codeCam.hidden = true; codeMarks.innerHTML = ''; codeSync(); codeSummary();
+}
+async function codeStart(deviceId) {
+if (!navigator.mediaDevices?.getUserMedia) { qr$('cameraInput').click(); return; } // เปิดกล้องสดได้เฉพาะหน้า https ที่เหลือให้ถ่ายรูปแทน
+const size = { width: { ideal: 1920 }, height: { ideal: 1080 } }; let stream;
+try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }, size) }); }
+catch (e) { console.warn(e); setLoadError('qr', e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'ยังไม่ได้อนุญาตให้ใช้กล้อง เปิดสิทธิ์กล้องในเบราว์เซอร์ หรือถ่ายรูปแล้วเลือกรูปแทน' : e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'ไม่พบกล้องในเครื่องนี้ เลือกรูปแทนได้' : 'เปิดกล้องไม่ได้ อาจมีโปรแกรมอื่นใช้อยู่'); return; }
+if (!qrReading() || !qrTab.classList.contains('active')) { stream.getTracks().forEach(t => t.stop()); return; }
+codeStop(); setLoadError('qr', '');
+const cam = codeState.cam = { stream, seen: new Map(), id: stream.getVideoTracks()[0].getSettings?.().deviceId };
+stream.getVideoTracks()[0].addEventListener('ended', () => { if (codeState.cam === cam) codeStop(); });
+codeCam.hidden = false; qr$('last').hidden = true; codeSync(); codeSummary();
+codeVideo.srcObject = stream; try { await codeVideo.play(); } catch (e) { console.warn(e); }
+navigator.mediaDevices.enumerateDevices?.().then(d => { const list = d.filter(x => x.kind === 'videoinput'); cam.others = list.map(x => x.deviceId); qr$('switchBtn').hidden = list.length < 2; }).catch(() => {});
+const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+while (codeState.cam === cam) {
+const W = codeVideo.videoWidth, H = codeVideo.videoHeight;
+if (W && !document.hidden) {
+codeCam.style.setProperty('--ar', (W / H).toFixed(4)); const k = Math.min(1, 1280 / Math.max(W, H)); c.width = Math.round(W * k); c.height = Math.round(H * k); x.drawImage(codeVideo, 0, 0, c.width, c.height);
+let r = []; try { r = await codeJob(codePixels(c), { fast: true }); } catch (e) { if (codeState.cam !== cam) return; if (e.message === 'code library') { codeStop(); setLoadError('qr', 'โหลดตัวอ่านโค้ดไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่'); return; } }
+if (codeState.cam !== cam) return;
+codeSeen(cam, r, c.width, c.height);
+}
+await new Promise(ok => setTimeout(ok, 70));
+}
+}
+function codeSeen(cam, found, w, h) {
+const show = [];
+for (const r of found) {
+const key = r.format + '|' + r.text, times = (cam.seen.get(key) || 0) + 1; cam.seen.set(key, times);
+if (!r.sure && times < 3) continue; // แท่งบาร์โค้ดต้องได้ค่าเดิมหลายเฟรมก่อนเชื่อ
+const before = codeState.list.length, c = codeAdd(Object.assign(r, { sure: true }), 'กล้อง'); show.push({ n: c.n, at: r.at });
+if (codeState.list.length > before || cam.last !== c.n) { cam.last = c.n; const m = codeMeaning(c.text); qr$('last').hidden = false; qr$('lastText').textContent = m.rows ? m.rows[0][1] : c.text; }
+if (codeState.list.length > before) { navigator.vibrate?.(60); codeSync(); codeSummary(); }
+}
+if (show.length || Date.now() - (cam.at || 0) > 500) { codeMarks.setAttribute('viewBox', `0 0 ${w} ${h}`); codeMarks.innerHTML = codeOutline(show, w, h); if (show.length) cam.at = Date.now(); }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) codeStop(); });
+
+// ---- ปุ่ม ----
+async function codeCopy(text) {
+try { await navigator.clipboard.writeText(text); }
+catch (e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+showToast('คัดลอกแล้ว', 'success');
+}
+codeList.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) codeCopy(b.dataset.copy); });
+qr$('copyAllBtn').addEventListener('click', () => codeCopy(codeState.list.map(c => c.text).join('\n')));
+qr$('cameraBtn').addEventListener('click', e => { e.stopPropagation(); codeStart(); });
+qr$('stopBtn').addEventListener('click', codeStop);
+qr$('switchBtn').addEventListener('click', () => { const c = codeState.cam; if (!c?.others) return; codeStart(c.others[(c.others.indexOf(c.id) + 1) % c.others.length]); });
+qr$('last').addEventListener('click', () => { const i = codeList.querySelector(`[data-n="${codeState.cam?.last}"]`); if (i) i.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+['fileInput', 'cameraInput'].forEach(id => qr$(id).addEventListener('change', e => { codeFiles([...e.target.files]); e.target.value = ''; }));
+const qrDrop = qr$('dropZone');
+qrDrop.addEventListener('dragover', e => { e.preventDefault(); qrDrop.classList.add('dragover'); });
+qrDrop.addEventListener('dragleave', () => qrDrop.classList.remove('dragover'));
+qrDrop.addEventListener('drop', e => { e.preventDefault(); qrDrop.classList.remove('dragover'); codeFiles(e.dataTransfer.files); });
+function codeClear() { codeState.run++; codeState.busy = false; codeStop(); codeState.shots = []; codeState.list = []; codeState.missed = 0; codeShots.replaceChildren(); codeShots.classList.remove('lots'); codeList.replaceChildren(); codeStatus.textContent = ''; setLoadError('qr', ''); codeSync(); }
+function qrOpen() { if (qrReading()) codeJob(null).catch(() => {}); else qrLib().catch(() => {}); } // เตรียมไลบรารีของโหมดที่เปิดอยู่
+qrMode.addEventListener('change', () => { codeStop(); savePrefs({ qrMode: qrMode.value }); codeSync(); qrOpen(); window.scrollTo(0, 0); });
+function qrGo(mode) { if (qrMode.value !== mode) { qrMode.value = mode; qrMode.dispatchEvent(new Event('change', { bubbles: true })); } }
+
 // ========== วางไฟล์ตรงไหนของหน้าก็ได้ ==========
 const tabLoaders = {
   merge: files => mergeAddFiles(files), split: files => splitLoadFile(files[0]), jpeg: files => jpegLoadFile(files[0]), ocr: files => ocrAddFiles(files),
-  scan: files => scanAddFiles(files), compress: files => compressAddFiles(files), rotate: files => rotateLoadFile(files[0]), signature: files => signatureLoadFile(files[0])
+  scan: files => scanAddFiles(files), compress: files => compressAddFiles(files), rotate: files => rotateLoadFile(files[0]), signature: files => signatureLoadFile(files[0]),
+  qr: files => (qrReading() ? codeFiles(files) : qrSetLogo(files[0]))
 };
 const dropOverlay = document.getElementById('dropOverlay'), dropOverlayText = document.getElementById('dropOverlayText');
 const hasFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
@@ -8525,7 +9378,7 @@ window.addEventListener('dragover', e => {
   if (modalOpen() || section.dataset.loaded === '0' && e.target.closest?.('.drop-zone')) { hideDrop(); return; }
   if (!dropOverlay.classList.contains('on')) {
     const tab = section.id.replace('-tab', '');
-    dropOverlayText.textContent = section.dataset.loaded === '1' ? (tab === 'merge' ? 'วางเพื่อเพิ่มไฟล์' : tab === 'scan' ? 'วางเพื่อเพิ่มรูป' : 'วางเพื่อเปลี่ยนไฟล์') : 'วางไฟล์เพื่อเปิด';
+    dropOverlayText.textContent = section.dataset.loaded === '1' ? (tab === 'merge' ? 'วางเพื่อเพิ่มไฟล์' : tab === 'scan' ? 'วางเพื่อเพิ่มรูป' : tab === 'qr' ? (qrReading() ? 'วางเพื่อเพิ่มไฟล์' : 'วางรูปเพื่อใช้เป็นโลโก้') : 'วางเพื่อเปลี่ยนไฟล์') : 'วางไฟล์เพื่อเปิด';
     dropOverlay.classList.add('on');
   }
 });
@@ -8541,7 +9394,7 @@ document.addEventListener('paste', e => {
   if (modalOpen() || e.target.closest?.('input, textarea, [contenteditable]')) return;
   const tab = document.querySelector('.tab-content.active').id.replace('-tab', '');
   const files = Array.from(e.clipboardData?.files || []).map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `paste ${new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }).replace(':', '.')}${i ? ` (${i + 1})` : ''}.png`, { type: f.type })));
-  if (!files.length || !(tab === 'ocr' || tab === 'scan' || files.some(isPdfFile))) return;
+  if (!files.length || !(['ocr', 'scan', 'qr'].includes(tab) || files.some(isPdfFile))) return;
   e.preventDefault();
   tabLoaders[tab](files);
 });
@@ -8571,7 +9424,9 @@ if (p.compressGray === '1') compressGrayscale.checked = true;
 if (p.scanLook && [...scanLook.options].some(o => o.value === p.scanLook)) scanLook.value = p.scanLook;
 if (p.scanText === '1') scanText.checked = true;
 if (p.ocrDewarp === '1') ocrDewarp.checked = true;
-if (p.lastTab && ['merge','split','jpeg','ocr','scan','compress','rotate','signature'].includes(p.lastTab)) switchTab(p.lastTab);
+qrRestore(p.qr);
+if (p.qrMode === 'read') qrMode.value = 'read';
+if ([...tabBtns].some(b => b.dataset.tab === p.lastTab)) switchTab(p.lastTab);
 })();
 
 segSyncers.forEach(sync => sync());
@@ -8586,6 +9441,7 @@ ocrUpdateUI();
 scanUpdateUI();
 signatureUpdateUI();
 signatureUpdatePreview();
+qrColors(); qrPanes(); qrRender(); codeSync();
 applyTheme(loadPrefs().theme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 setUiLanguage(loadPrefs().lang || 'th');
 })();
