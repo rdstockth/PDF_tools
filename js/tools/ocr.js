@@ -119,7 +119,7 @@ ocr$('selectAllBtn').addEventListener('click', () => {
 const ocrPool = { workers: [], models: null, dewarp: null, idle: 0 };
 function ocrWorkerCode() {
   return (
-    `const OCR_SYMBOL_MODEL = '${OCR_SYMBOL_MODEL}';
+    `const OCR_SYMBOL_MODEL = '${OCR_SYMBOL_MODEL}', OCR_LETTER_MODEL = '${OCR_LETTER_MODEL}';
 const OpenThaiOCR = (${createOpenThaiOCR})();` +
     `
 self.onmessage = async ({ data: m }) => {
