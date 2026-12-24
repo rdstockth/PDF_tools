@@ -1,0 +1,150 @@
+/* แยก รวม และหมุนหน้า */
+/* ---------- แยก PDF ---------- */
+#split-tab {
+  --insp-w: 408px;
+}
+.sentence {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.sentence > span {
+  white-space: nowrap;
+}
+.sentence input[type='number'] {
+  width: 74px;
+  min-height: 38px;
+  text-align: center;
+  padding: 4px;
+}
+.sentence .btn {
+  margin-left: auto;
+}
+.sentence input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+}
+.split-range-msg {
+  font-size: 13.5px;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+.split-range-msg.is-ok {
+  color: var(--ok);
+  font-weight: 550;
+}
+.split-range-msg.is-error {
+  color: var(--bad);
+  font-weight: 550;
+}
+.split-range-msg:empty {
+  display: none;
+}
+.split-output-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.split-output-card {
+  position: relative;
+  padding: 12px 14px 14px 20px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.split-output-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 8px;
+  background: var(--flag);
+}
+.split-output-card:only-child {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.split-output-card:only-child::before,
+.split-output-card:only-child .flag {
+  display: none;
+}
+.split-output-card.active:not(:only-child) {
+  border-color: var(--flag);
+  box-shadow: 0 0 0 1px var(--flag);
+  cursor: default;
+}
+.split-output-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.split-output-header .flag {
+  border-radius: 4px;
+}
+.split-output-name {
+  border-color: transparent !important;
+  min-height: 34px !important;
+  padding: 2px 7px !important;
+  font-weight: 600;
+  background: none !important;
+}
+.split-output-card:only-child .split-output-name {
+  border-color: var(--line) !important;
+  padding: 2px 11px !important;
+  min-height: 42px !important;
+}
+.split-output-name:hover {
+  border-color: var(--line) !important;
+}
+.split-output-name:focus {
+  border-color: var(--line-strong) !important;
+}
+.split-output-header .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+.split-range-input {
+  font-weight: 600;
+}
+.split-range-input::placeholder {
+  font-weight: 400;
+}
+.split-range-input.is-invalid {
+  border-color: var(--bad);
+}
+
+/* ---------- รวม PDF ---------- */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------- หมุน ---------- */
+.turn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.turn-row .btn {
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 8px;
+  font-size: 15px;
+  border-radius: 14px;
+}
+.turn-row .ic {
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+}

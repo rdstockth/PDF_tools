@@ -1,0 +1,109 @@
+/* สแกนเอกสาร (หน้าต่างปรับมุมอยู่ใน dialogs.css) */
+/* ---------- Scan ---------- */
+.scan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(194px, 1fr));
+  gap: 24px;
+}
+.scan-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.scan-card.drag-over .scan-image-wrap {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.scan-image-wrap {
+  position: relative;
+  aspect-ratio: 3/4;
+  display: grid;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  cursor: grab;
+}
+.scan-image-wrap canvas {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  box-shadow: var(--paper-shadow);
+  background: #fff;
+}
+.scan-page-num {
+  pointer-events: none;
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: #1a2140;
+  color: #fff;
+  font-weight: 650;
+  font-size: 14px;
+}
+.scan-card .grip {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  margin: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r);
+  background: #fff;
+  color: #1a2140;
+  box-shadow: var(--paper-shadow);
+  display: none;
+}
+.scan-card:focus-visible {
+  outline: none;
+}
+.scan-card:focus-visible .scan-image-wrap {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.scan-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 40px 40px;
+  gap: 5px;
+}
+.scan-card-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--r);
+  background: var(--sheet);
+  box-shadow: var(--paper-shadow);
+  font-size: 14.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.scan-card-actions button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.scan-card-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.scan-card-actions .danger-soft {
+  color: var(--bad);
+}
+.scan-busy {
+  opacity: 0.7;
+}
+.scan-busy,
+.scan-busy * {
+  cursor: progress;
+}
