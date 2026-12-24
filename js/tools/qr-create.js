@@ -11,13 +11,27 @@ const qrType = qr$('type'),
   qrFormat = qr$('format'),
   qrLogoSize = qr$('logoSize'),
   qrLogoInput = qr$('logoInput'),
+  qrFrameSet = qr$('frameSet'),
+  qrFrameGrid = qr$('frames'),
+  qrFrameText = qr$('frameText'),
   qrTabBtn = document.querySelector('.tab-btn[data-tab="qr"]');
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qr-code-styling@1.9.2/lib/qr-code-styling.js';
 const QR_LEVELS = ['H', 'Q', 'M', 'L'],
   QR_MAX = 2953,
   QR_HINT = 'ลองสแกนด้วยมือถือก่อนพิมพ์หรือใช้งานจริง';
 /* plan = QR ที่แสดงอยู่: { data, level, count: จำนวนช่องต่อด้าน, size: ขนาดภาพจริง } หรือ null */
-const qrState = { ink: '#1c1a17', paper: '#ffffff', logo: null, plan: null, run: 0, timer: 0, dirty: false, eccBefore: null };
+const qrState = {
+  ink: '#1c1a17',
+  paper: '#ffffff',
+  logo: null,
+  frame: null, // กรอบที่เลือกจาก QR_FRAMES หรือ null
+  frameInks: {}, // สีที่เลือกไว้ของแต่ละกรอบ
+  plan: null,
+  run: 0,
+  timer: 0,
+  dirty: false,
+  eccBefore: null,
+};
 
 // ตัวสร้าง QR โหลดเมื่อเปิดเครื่องมือนี้ครั้งแรก
 let qrLibWait = null;
@@ -147,7 +161,8 @@ function qrReady(plan) {
   [qr$('downloadBtn'), qr$('copyBtn')].forEach((b) => {
     b.disabled = !plan;
   });
-  qr$('sizeValue').textContent = `${plan ? plan.size : qrSize.value} px`;
+  const outer = plan && qrLayout(plan.size);
+  qr$('sizeValue').textContent = outer ? `${outer.width} × ${outer.height} px` : `${plan ? plan.size : qrSize.value} px`;
 }
 async function qrRender() {
   clearTimeout(qrState.timer);
@@ -185,16 +200,11 @@ async function qrRender() {
     qrStatus.textContent = 'ข้อมูลยาวเกินไป';
     return;
   }
-  const box = document.createElement('div'),
-    q = new QRCodeStyling(qrOptions('canvas', 1000, plan));
-  q.append(box);
-  try {
-    await q._canvasDrawingPromise;
-  } catch (e) {
-    console.warn(e);
-  }
+  const canvas = await qrCanvas(qrState.frame ? 800 : 1000, plan);
   if (run !== qrState.run) return;
-  qrView.replaceChildren(...box.childNodes);
+  qrView.replaceChildren(canvas);
+  qrView.classList.toggle('framed', !!qrState.frame);
+  qrView.style.setProperty('--ar', (canvas.width / canvas.height).toFixed(4));
   qrReady(plan);
   qrShowNotes(qrNotes(text, plan));
   qrStatus.textContent = QR_HINT;
@@ -208,8 +218,58 @@ async function qrFile(ext) {
   if (qrState.dirty) await qrRender(); // กดทันทีหลังพิมพ์ ต้องได้ข้อมูลล่าสุด
   const { plan } = qrState;
   if (!plan) throw new Error('no data');
-  const blob = await new QRCodeStyling(qrOptions(ext === 'svg' ? 'svg' : 'canvas', plan.size, plan)).getRawData(ext);
-  return ext === 'svg' ? qrPlainSvg(await blob.text(), plan) : blob;
+  if (ext === 'svg') {
+    const blob = await new QRCodeStyling(qrOptions('svg', plan.size, plan)).getRawData('svg');
+    return new Blob([await qrFrameSvg(qrPlainSvg(await blob.text(), plan), plan.size)], { type: 'image/svg+xml' });
+  }
+  const canvas = await qrCanvas(plan.size, plan, ext === 'jpeg');
+  return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), `image/${ext}`, 0.95));
+}
+// ภาพ QR พร้อมกรอบ (ถ้าเลือก) solid = พื้นทึบสำหรับ JPG ที่เก็บความโปร่งใสไม่ได้
+async function qrCanvas(size, plan, solid) {
+  const box = document.createElement('div'),
+    q = new QRCodeStyling(qrOptions('canvas', size, plan));
+  q.append(box);
+  try {
+    await q._canvasDrawingPromise;
+  } catch (e) {
+    console.warn(e);
+  }
+  const code = box.querySelector('canvas'),
+    layout = qrLayout(size);
+  if (!layout) return code;
+  const { width, height, left, top, text } = layout,
+    out = document.createElement('canvas'),
+    x = out.getContext('2d'),
+    art = new Image();
+  out.width = width;
+  out.height = height;
+  if (solid) {
+    x.fillStyle = '#ffffff';
+    x.fillRect(0, 0, width, height);
+  }
+  art.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(layout.svg(''));
+  await art.decode();
+  x.drawImage(art, 0, 0, width, height);
+  if (text) {
+    await qrFontReady(text);
+    const fit = qrFitText(text);
+    x.font = fit.font;
+    x.fillStyle = text.fill;
+    if (fit.gap) {
+      x.textAlign = 'left';
+      let at = text.x - fit.width / 2;
+      for (const ch of text.value) {
+        x.fillText(ch, at, fit.base);
+        at += x.measureText(ch).width + fit.gap;
+      }
+    } else {
+      x.textAlign = 'center';
+      x.fillText(text.value, text.x, fit.base);
+    }
+  }
+  x.drawImage(code, left, top); // QR อยู่บนสุดเสมอ กรอบบังไม่ได้
+  return out;
 }
 // SVG จากไลบรารีเป็นสีทึบที่ถูกตัดด้วย clip-path เวลาย่อขยายจะเห็นรอยต่อระหว่างจุด จึงเปลี่ยนเป็นรูปทรงจริงที่ซ้อนกันเล็กน้อย
 function qrPlainSvg(text, plan) {
@@ -234,8 +294,220 @@ function qrPlainSvg(text, plan) {
     el.replaceWith(g);
     clip.remove();
   });
-  return new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' });
+  return new XMLSerializer().serializeToString(doc);
 }
+
+// ---- กรอบตกแต่ง (ลวดลายอยู่ใน qr-frames.js) ----
+const QR_FONT_AT = 'https://cdn.jsdelivr.net/npm/@fontsource/';
+// ฟอนต์ของข้อความบนกรอบ ประกาศไว้ใน css/tools/qr.css
+const QR_FACES = {
+  cute: {
+    family: 'Kodchasan',
+    weight: 700,
+    file: 'kodchasan@5/files/kodchasan-#-700-normal.woff2',
+    rest: "'Anuphan', 'Noto Sans Thai', 'Leelawadee UI', Tahoma, sans-serif",
+  },
+  serif: { family: 'Trirong', weight: 600, file: 'trirong@5/files/trirong-#-600-normal.woff2', rest: "'Noto Serif Thai', Georgia, serif" },
+};
+const QR_THAI = /[\u0E00-\u0E7F]/;
+const qrFrameInk = (frame) => qrState.frameInks[frame.id] || frame.inks[0];
+// ตำแหน่งทุกอย่างเป็นพิกเซลเมื่อ QR กว้าง size พิกเซล QR ลงพิกเซลเต็มเสมอเพื่อให้ขอบจุดคม
+function qrLayout(size) {
+  const { frame } = qrState;
+  if (!frame) return null;
+  const value = qrFrameText.value.trim().replace(/\s+/g, ' '),
+    { view, art, text } = frame.draw({ c: qrFrameInk(frame), paper: qrState.paper, cap: !!value }),
+    u = size / 100,
+    left = Math.ceil(-view[0] * u),
+    top = Math.ceil(-view[1] * u),
+    width = left + size + Math.ceil((view[2] - 100) * u),
+    height = top + size + Math.ceil((view[3] - 100) * u);
+  return {
+    width,
+    height,
+    left,
+    top,
+    text: value && {
+      value,
+      face: QR_FACES[frame.face],
+      x: left + (text.x ?? 50) * u,
+      y: top + text.y * u,
+      size: text.size * u,
+      max: text.max * u,
+      space: QR_THAI.test(value) ? 0 : text.space || 0, // ภาษาไทยเว้นช่องไฟแล้วสระลอย
+      fill: text.fill,
+    },
+    svg: (inside) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g transform="translate(${left} ${top}) scale(${u})">${art}</g>${inside}</svg>`,
+  };
+}
+const qrFontCss = (face, px) => `${face.weight} ${px}px '${face.family}', ${face.rest}`;
+// รอฟอนต์ไม่เกิน 3 วินาที ออฟไลน์ก็ยังวาดได้ด้วยฟอนต์ของเครื่อง
+function qrFontReady(text) {
+  return Promise.race([
+    document.fonts.load(qrFontCss(text.face, 40), text.value).catch(() => {}),
+    new Promise((ok) => setTimeout(ok, 3000)),
+  ]);
+}
+// ย่อข้อความยาวให้พอดีกรอบ
+function qrFitText({ value, face, size, max, space, y }) {
+  const x = document.createElement('canvas').getContext('2d');
+  x.font = qrFontCss(face, 100);
+  const chars = [...value],
+    wide = space ? chars.reduce((w, ch) => w + x.measureText(ch).width + space * 100, -space * 100) : x.measureText(value).width,
+    px = Math.min(size, (max / wide) * 100);
+  return { px, font: qrFontCss(face, px), gap: space * px, width: (wide * px) / 100, base: y + px * (QR_THAI.test(value) ? 0.31 : 0.35) };
+}
+// ไฟล์ SVG ฝังฟอนต์ไปด้วย เปิดเครื่องไหนก็หน้าตาเดิม
+async function qrFrameSvg(code, size) {
+  const layout = qrLayout(size);
+  if (!layout) return code;
+  const { left, top, text } = layout;
+  let words = '';
+  if (text) {
+    await qrFontReady(text);
+    const fit = qrFitText(text),
+      sets = [
+        QR_THAI.test(text.value) && ['thai', 'U+0E01-0E5B,U+200C-200D,U+25CC'],
+        /[^\u0E00-\u0E7F\s]/.test(text.value) && ['latin', 'U+0000-00FF,U+2000-206F'],
+      ].filter(Boolean);
+    const fonts = await Promise.all(
+      sets.map(async ([name, range]) => {
+        try {
+          const res = await fetch(QR_FONT_AT + text.face.file.replace('#', name));
+          if (!res.ok) throw new Error(`font ${res.status}`);
+          const data = qrBase64(await res.arrayBuffer());
+          return `@font-face{font-family:'${text.face.family}';font-weight:${text.face.weight};src:url(data:font/woff2;base64,${data}) format('woff2');unicode-range:${range}}`;
+        } catch (e) {
+          console.warn(e); // ฝังไม่ได้ก็ใช้ฟอนต์สำรอง
+          return '';
+        }
+      }),
+    );
+    const n = (v) => +v.toFixed(2);
+    words =
+      `<style>${fonts.join('')}</style>` +
+      `<text x="${n(text.x + fit.gap / 2)}" y="${n(fit.base)}" text-anchor="middle" font-family="${`'${text.face.family}', ${text.face.rest}`}" font-weight="${text.face.weight}" font-size="${n(fit.px)}"${fit.gap ? ` letter-spacing="${n(fit.gap)}"` : ''} fill="${text.fill}">${escapeHtml(text.value)}</text>`;
+  }
+  const inner = code.replace(/^\s*<\?xml[^>]*\?>/, '').replace(/<svg /, `<svg x="${left}" y="${top}" `);
+  return layout.svg(words + inner);
+}
+function qrBase64(buffer) {
+  const b = new Uint8Array(buffer);
+  let s = '';
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+  return btoa(s);
+}
+
+// ---- ตัวเลือกกรอบ ----
+// QR ตัวอย่างในรูปย่อ
+const QR_MINI = (() => {
+  const eye = (x, y) =>
+    `<path d="M${x} ${y}h24v24h-24zM${x + 5} ${y + 5}v14h14v-14z" fill-rule="evenodd"/><path d="M${x + 8.5} ${y + 8.5}h7v7h-7z"/>`;
+  const dots =
+    '45 14,52 21,45 28,52 35,14 45,28 45,35 52,21 52,45 45,59 45,52 52,66 52,80 45,73 59,45 66,59 66,52 73,66 73,80 66,73 80,45 80,59 80,80 80,38 59';
+  return (
+    eye(13, 13) +
+    eye(63, 13) +
+    eye(13, 63) +
+    `<path d="${dots
+      .split(',')
+      .map((p) => `M${p}h7v7h-7z`)
+      .join('')}"/>`
+  );
+})();
+function qrThumb(frame) {
+  const { view, art } = frame.draw({ c: qrFrameInk(frame), paper: '#ffffff', cap: false }),
+    side = Math.max(view[2] - view[0], view[3] - view[1]),
+    x = (view[0] + view[2] - side) / 2,
+    y = (view[1] + view[3] - side) / 2;
+  return (
+    'data:image/svg+xml;charset=utf-8,' +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="${x} ${y} ${side} ${side}">${art}<path fill="#fff" d="M0 0h100v100H0z"/><g fill="#1c1a17">${QR_MINI}</g></svg>`,
+    )
+  );
+}
+// วาดรายการกรอบของหมวดที่เลือก สี และช่องข้อความ ให้ตรงกับ qrState.frame
+function qrFrameSync() {
+  const { frame } = qrState,
+    set = frame ? frame.set : 'none';
+  if (qrFrameSet.value !== set) {
+    qrFrameSet.value = set;
+    segSyncers.forEach((sync) => sync());
+  }
+  qrFrameGrid.hidden = qr$('frameMore').hidden = !frame;
+  if (!frame) return;
+  if (qrFrameGrid.dataset.set !== set) {
+    qrFrameGrid.dataset.set = set;
+    qrFrameGrid.innerHTML = QR_FRAMES.filter((f) => f.set === set)
+      .map(
+        (f) =>
+          `<button type="button" role="radio" data-frame="${f.id}" aria-label="${f.name}" title="${f.name}"><img src="${qrThumb(f)}" alt="" draggable="false"></button>`,
+      )
+      .join('');
+  }
+  qrFrameGrid.querySelectorAll('button').forEach((b) => {
+    const on = b.dataset.frame === frame.id;
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+    if (on) b.firstElementChild.src = qrThumb(frame);
+  });
+  const ink = qrFrameInk(frame),
+    row = qr$('frameColor');
+  row.querySelectorAll('.ink').forEach((b, i) => {
+    b.dataset.color = b.style.background = frame.inks[i];
+    b.setAttribute('aria-pressed', String(frame.inks[i] === ink));
+  });
+  row.querySelector('input').value = ink;
+}
+function qrSetFrame(frame) {
+  qrState.frame = frame;
+  qrFrameSync();
+  qrSave();
+  qrRender();
+}
+const qrFrameLast = {}; // กรอบที่เลือกล่าสุดของแต่ละหมวด
+qrFrameSet.addEventListener('change', () => {
+  const list = QR_FRAMES.filter((f) => f.set === qrFrameSet.value);
+  qrSetFrame(list.find((f) => f.id === qrFrameLast[qrFrameSet.value]) || list[0] || null);
+});
+const qrPickFrame = (id) => {
+  const frame = QR_FRAMES.find((f) => f.id === id);
+  if (!frame || frame === qrState.frame) return;
+  qrFrameLast[frame.set] = id;
+  qrSetFrame(frame);
+};
+qrFrameGrid.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-frame]');
+  if (b) qrPickFrame(b.dataset.frame);
+});
+qrFrameGrid.addEventListener('keydown', (e) => {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const all = [...qrFrameGrid.children],
+    next = all[(all.findIndex((b) => b.dataset.frame === qrState.frame.id) + step + all.length) % all.length];
+  qrPickFrame(next.dataset.frame);
+  next.focus();
+});
+const qrSetFrameInk = (color) => {
+  qrState.frameInks[qrState.frame.id] = color;
+  qrFrameSync();
+  qrSave();
+  qrLater();
+};
+qr$('frameColor').addEventListener('click', (e) => {
+  const b = e.target.closest('.ink');
+  if (b) qrSetFrameInk(b.dataset.color);
+});
+qr$('frameColor')
+  .querySelector('input')
+  .addEventListener('input', (e) => qrSetFrameInk(e.target.value));
+qrFrameText.addEventListener('input', () => {
+  qrSave();
+  qrLater();
+});
 
 // ---- สีและรูปแบบ: จำไว้ใช้ครั้งหน้า ----
 function qrSave() {
@@ -249,6 +521,9 @@ function qrSave() {
       size: qrSize.value,
       ecc: qrState.eccBefore || qrEcc.value,
       format: qrFormat.value,
+      frame: qrState.frame ? qrState.frame.id : '',
+      frameInks: qrState.frameInks,
+      frameText: qrFrameText.value,
     },
   });
 }
@@ -262,6 +537,13 @@ function qrRestore(p) {
     if ([...s.options].some((o) => o.value === p[k])) s.value = p[k];
   });
   if (+p.size >= +qrSize.min && +p.size <= +qrSize.max) qrSize.value = p.size;
+  qrState.frame = QR_FRAMES.find((f) => f.id === p.frame) || null;
+  QR_FRAMES.forEach(({ id }) => {
+    const color = p.frameInks && p.frameInks[id];
+    if (/^#[0-9a-f]{6}$/i.test(color)) qrState.frameInks[id] = color;
+  });
+  if (typeof p.frameText === 'string') qrFrameText.value = p.frameText.slice(0, qrFrameText.maxLength);
+  if (qrState.frame) qrFrameLast[qrState.frame.set] = qrState.frame.id;
 }
 function qrColors() {
   document.querySelectorAll('#qr-tab [data-qr-color]').forEach((row) => {

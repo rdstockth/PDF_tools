@@ -32,6 +32,7 @@ scanUpdateUI();
 signatureUpdateUI();
 signatureUpdatePreview();
 qrColors();
+qrFrameSync();
 qrPanes();
 qrRender();
 codeSync();
