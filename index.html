@@ -1536,11 +1536,10 @@ const PageImage = (() => {
   }
   const bitLen = v => 32 - Math.clz32(v);
   // comps: [{ id, blocks, bw, bh, cw, ch, hs, vs, tq }]
-  const JFIF = [255, 0xE0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0];
-  function writeJpeg(w, h, comps, tables, head = JFIF) {
+  function writeJpeg(w, h, comps, tables, adobe) {
     const o = new Bytes(Math.max(4096, w * h >> 3)), H = Math.max(...comps.map(c => c.hs)), V = Math.max(...comps.map(c => c.vs));
     o.put(255, 0xD8);
-    o.add(head);
+    if (adobe) o.add(adobe); else if (comps.length === 1 || comps.length === 3) o.put(255, 0xE0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0);
     tables.forEach((q, i) => { o.put(255, 0xDB); o.u16(67); o.put(i); for (let z = 0; z < 64; z++) o.put(q[ZZ[z]]); });
     o.put(255, 0xC2); o.u16(8 + 3 * comps.length); o.put(8); o.u16(h); o.u16(w); o.put(comps.length);
     for (const c of comps) o.put(c.id, c.hs << 4 | c.vs, c.tq);
@@ -1584,17 +1583,7 @@ const PageImage = (() => {
     return o.done();
   }
   // im: raw image. gray: write one channel only. full: no chroma subsampling.
-  // Logos, stamps and charts have thin strokes of strong colour, which halving the colour planes would wash out. Photos hardly ever do.
-  function vivid(im) {
-    const { data, w, h, n } = im; let hit = 0, all = 0;
-    if (n < 3) return false;
-    for (let y = 0; y + 1 < h; y += 2) for (let x = 0; x + 1 < w; x += 2) {
-      const p = (y * w + x) * n, q = p + w * n, u = i => data[i] - data[i + 1], v = i => data[i + 2] - data[i + 1], a = u(p), b = u(p + n), c = u(q), d = u(q + n), e = v(p), f = v(p + n), g = v(q), i = v(q + n);
-      all++; if (Math.max(a, b, c, d) - Math.min(a, b, c, d) > 56 || Math.max(e, f, g, i) - Math.min(e, f, g, i) > 56) hit++;
-    }
-    return hit > 0.012 * all;
-  }
-  function jpeg(im, quality, { gray = im.n === 1, full = quality >= 86 || (!gray && vivid(im)) } = {}) {
+  function jpeg(im, quality, { gray = im.n === 1, full = quality >= 86 } = {}) {
     const { data, w, h, n } = im, N = w * h, q = quantTable(quality), Y = new Uint8ClampedArray(N);
     if (n === 1) Y.set(data); else for (let i = 0, p = 0; i < N; i++, p += n) Y[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
     const s = gray || full ? 1 : 2, mcu = 8 * s, bw = Math.ceil(w / mcu) * s, bh = Math.ceil(h / mcu) * s, comps = [{ id: 1, blocks: planeBlocks(Y, w, h, bw, bh, q), bw, bh, cw: w, ch: h, hs: s, vs: s, tq: 0 }];
@@ -1664,7 +1653,10 @@ const PageImage = (() => {
   }
 
   // ---------- เครื่องมือภาพทั่วไป ----------
-  const plans = (w, h, W, H) => {
+  // Area average when shrinking, bicubic when enlarging.
+  function resize(im, W, H) {
+    const { data, w, h, n } = im;
+    if (W === w && H === h) return im;
     const plan = (from, to) => { // weights per output sample
       const k = from / to, wide = Math.max(1, k), at = [], first = new Int32Array(to), size = new Int32Array(to), off = new Int32Array(to);
       for (let i = 0, m = 0; i < to; i++) {
@@ -1674,33 +1666,11 @@ const PageImage = (() => {
       }
       return { first, size, off, at: Float32Array.from(at) };
     };
-    return { px: plan(w, W), py: plan(h, H) };
-  };
-  // Area average when shrinking, bicubic when enlarging.
-  // alpha (0-255 per pixel): only what can be seen counts, and what cannot takes the colour of what is next to it.
-  function resize(im, W, H, alpha) {
-    const { data, w, h, n } = im;
-    if (W === w && H === h && !alpha) return im;
-    if (alpha) return seen(im, W, H, alpha);
-    const { px, py } = plans(w, h, W, H), mid = new Float32Array(W * h * n), out = new Uint8ClampedArray(W * H * n);
+    const px = plan(w, W), py = plan(h, H), mid = new Float32Array(W * h * n), out = new Uint8ClampedArray(W * H * n);
     for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) { const f = px.first[x], s = px.size[x], o = px.off[x], q = (y * W + x) * n; for (let c = 0; c < n; c++) { let v = 0; for (let j = 0; j < s; j++) v += data[(y * w + (f + j < 0 ? 0 : f + j >= w ? w - 1 : f + j)) * n + c] * px.at[o + j]; mid[q + c] = v; } }
     const line = new Float32Array(W * n);
     for (let y = 0; y < H; y++) { const f = py.first[y], s = py.size[y], o = py.off[y]; line.fill(0); for (let j = 0; j < s; j++) { const r = clamp(f + j, 0, h - 1) * W * n, k = py.at[o + j]; for (let x = 0; x < line.length; x++) line[x] += mid[r + x] * k; } out.set(line, y * W * n); }
     return { data: out, w: W, h: H, n };
-  }
-  function seen(im, W, H, alpha) { // colours of an n-channel picture, weighted by how solid each pixel is; the holes are filled
-    const { data, w, h, n } = im, c3 = Math.min(3, n), N = c3 + 1, { px, py } = plans(w, h, W, H), mid = new Float32Array(W * h * N), sum = new Float32Array(W * H * c3), k = new Float32Array(W * H), row = new Float32Array(W * N);
-    for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) {
-      const f = px.first[x], s = px.size[x], o = px.off[x], q = (y * W + x) * N;
-      for (let j = 0; j < s; j++) { const i = y * w + clamp(f + j, 0, w - 1), a = alpha[i] * px.at[o + j]; if (!a) continue; for (let c = 0; c < c3; c++) mid[q + c] += data[i * n + c] * a; mid[q + c3] += a; }
-    }
-    for (let y = 0; y < H; y++) {
-      const f = py.first[y], s = py.size[y], o = py.off[y]; row.fill(0);
-      for (let j = 0; j < s; j++) { const r = clamp(f + j, 0, h - 1) * W * N, a = py.at[o + j]; for (let x = 0; x < row.length; x++) row[x] += mid[r + x] * a; }
-      for (let x = 0; x < W; x++) { const a = row[x * N + c3], i = y * W + x; if (a > 0.7) { k[i] = 1; for (let c = 0; c < c3; c++) sum[i * c3 + c] = row[x * N + c] / a; } }
-    }
-    fillGaps(sum, k, W, H, c3);
-    return { data: Uint8ClampedArray.from(sum), w: W, h: H, n: c3 };
   }
   function luma(im) {
     const { data, w, h, n } = im, N = w * h, Y = new Uint8ClampedArray(N);
@@ -1821,528 +1791,111 @@ const PageImage = (() => {
     for (let i = 0; i < out.length; i++) if (out[i]) out[i] = 1;
     return out;
   }
-  // ---------- แยกหน้า: หมึกคม + พื้นหลังเบา ----------
-  // Highest or lowest value of a byte plane within r pixels to every side, by doubling the window; downwards four pixels at a time.
-  function reach(a, w, h, r, big) {
-    const L = 2 * r + 1, S = (w + 2 * r + 3) & ~3, t = new Uint8Array(S * (h + 2 * r)), q = new Uint32Array(t.buffer), H = 0x80808080 | 0, M = 0x7f7f7f7f, n = S >> 2;
-    if (!big) t.fill(255);
-    for (let y = 0; y < h; y++) {
-      const R = (y + r) * S; t.set(a.subarray(y * w, y * w + w), R + r);
-      for (let l = 1, d; l < L; l += d) { d = Math.min(l, L - l); const e = R + w + 2 * r - d; if (big) for (let i = R; i < e; i++) { const u = t[i], k = t[i + d] - u; t[i] = u + (k & ~(k >> 31)); } else for (let i = R; i < e; i++) { const u = t[i], k = t[i + d] - u; t[i] = u + (k & (k >> 31)); } }
-    }
-    for (let l = 1, d; l < L; l += d) {
-      d = Math.min(l, L - l); const D = d * n;
-      for (let i = 0, e = q.length - D; i < e; i++) {
-        const u = q[i] | 0, v = q[i + D] | 0; if (u === v) continue;
-        const k = ((((u & ~v) | (~(u ^ v) & ((u | H) - (v & M)))) & H) >>> 7) * 255 | 0; q[i] = big ? (u & k) | (v & ~k) : (v & k) | (u & ~k); // k: the bytes in which u is the larger
-      }
-    }
-    const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) o.set(t.subarray(y * S, y * S + w), y * w);
-    return o;
-  }
-  function soften(a, w, h) { // 3 x 3 mean of a byte plane
-    const o = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) { const u = Math.max(0, y - 1) * w, m = y * w, d = Math.min(h - 1, y + 1) * w; let p = a[u] + a[m] + a[d], q = p; for (let x = 0; x < w; x++) { const e = Math.min(w - 1, x + 1), r = a[u + e] + a[m + e] + a[d + e]; o[m + x] = ((p + q + r) * 7282 + 32768) >> 16; p = q; q = r; } }
-    return o;
-  }
-  /* The marked pixels of a plane as runs, joined into connected parts (diagonal neighbours included).
-   * { n runs, at: first run of each row, a, b: from and to of a run, id: its part, parts, area, x0, y0, x1, y1 of each part } ids start at 0 */
-  function runsOf(a, w, h) {
-    let n = 0; for (let y = 0; y < h; y++) for (let x = 0, i = y * w, p = 0; x < w; x++, i++) { if (a[i] && !p) n++; p = a[i]; }
-    const at = new Int32Array(h + 1), A = new Int32Array(n), B = new Int32Array(n), up = new Int32Array(n), root = i => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
-    let r = 0;
-    for (let y = 0; y < h; y++) {
-      at[y] = r; const R = y * w; let p = y ? at[y - 1] : 0; const e = at[y];
-      for (let x = 0; x < w; x++) {
-        if (!a[R + x]) continue; const s = x; while (x < w && a[R + x]) x++;
-        A[r] = s; B[r] = x; up[r] = r;
-        if (y) { while (p < e && B[p] < s) p++; for (let q = p; q < e && A[q] <= x; q++) { const u = root(q), v = root(r); if (u < v) up[v] = u; else if (v < u) up[u] = v; } }
-        r++;
-      }
-    }
-    at[h] = r; const id = new Int32Array(n); let parts = 0; for (let i = 0; i < n; i++) id[i] = up[i] === i ? parts++ : id[root(i)];
-    const area = new Uint32Array(parts), x0 = new Int32Array(parts).fill(w), y0 = new Int32Array(parts).fill(h), x1 = new Int32Array(parts), y1 = new Int32Array(parts);
-    for (let y = 0; y < h; y++) for (let i = at[y]; i < at[y + 1]; i++) { const c = id[i]; area[c] += B[i] - A[i]; if (A[i] < x0[c]) x0[c] = A[i]; if (B[i] - 1 > x1[c]) x1[c] = B[i] - 1; if (y < y0[c]) y0[c] = y; if (y > y1[c]) y1[c] = y; }
-    return { n, at, a: A, b: B, id, parts, area, x0, y0, x1, y1 };
-  }
-  // Row y of a small picture (im: its size and scale, a: its m planes interleaved) drawn w wide, smoothly.
-  function stretch(im, a, m, w, y, row) {
-    const f = clamp((y + 0.5) * im.fy - 0.5, 0, im.h - 1), y0 = f | 0, A = y0 * im.w * m, B = Math.min(im.h - 1, y0 + 1) * im.w * m, t = f - y0;
-    for (let x = 0, j = 0; x < w; x++) { const f = clamp((x + 0.5) * im.fx - 0.5, 0, im.w - 1), u = f | 0, z = f - u, U = u * m, V = Math.min(im.w - 1, u + 1) * m; for (let q = 0; q < m; q++) row[j++] = (a[A + U + q] * (1 - z) + a[A + V + q] * z) * (1 - t) + (a[B + U + q] * (1 - z) + a[B + V + q] * z) * t; }
-  }
-  // How soft the scan is: spread of an edge in pixels, from how fast the darkness rises at the sides of strokes.
-  function blurOf(D, w, h) {
-    const hist = new Uint32Array(64); let n = 0;
-    for (let y = 1; y < h - 1; y += 3) for (let x = 2, i = y * w + 2; x < w - 9; x++, i++) {
-      if (D[i] > 12 || D[i + 1] <= D[i]) continue;
-      let j = i + 1; while (j < i + 8 && D[j + 1] > D[j]) j++;
-      const top = D[j]; if (top < 70 || D[i] > 0.12 * top || D[j + 1] < 0.9 * top) continue;
-      const at = v => { let q = i; while (D[q + 1] < v) q++; return q + (v - D[q]) / (D[q + 1] - D[q]); };
-      hist[Math.min(63, Math.round((at(0.75 * top) - at(0.25 * top)) * 16))]++; n++; x += j - 1 - i; i = j - 1;
-    }
-    if (n < 60) return 0.6;
-    let m = 0, v = 0; while (v < 63 && (m += hist[v]) < 0.4 * n) v++;
-    return clamp(v / 16 / 1.35, 0.42, 1.15);
-  }
-  // The texture of bare paper: how dark its marks usually get, from the quieter tiles of the page.
-  function grainOf(D, w, h, cell) {
-    const all = [];
-    for (let y = 0; y + cell <= h; y += cell) for (let x = 0; x + cell <= w; x += cell) { let v = 0, u = 0; for (let j = 0; j < cell; j++) for (let i = (y + j) * w + x, e = i + cell; i < e; i++) if (D[i] > u) { if (D[i] > v) { u = v; v = D[i]; } else u = D[i]; } all.push(u); }
-    const low = all.filter(v => v < 48).sort((a, b) => a - b); return low.length > 0.04 * all.length ? low[(low.length * 0.75) | 0] : 0;
-  }
-  // How light the sheet itself is, also under wide dark areas: grown from the lightest places over gentle shading only.
-  function sheetLevel(P, w, h, mm) {
-    const cell = Math.max(4, Math.round(4 * mm)), { gw, gh, at: [top] } = cellLevels(P, w, h, cell, [0.85]), ok = new Float32Array(gw * gh), todo = [];
-    for (let i = 0; i < top.length; i++) if (top[i] >= 238) { ok[i] = 1; todo.push(i); }
-    while (todo.length) { const i = todo.pop(), x = i % gw, y = (i / gw) | 0; for (const [a, b] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) { const j = b * gw + a; if (a < 0 || b < 0 || a >= gw || b >= gh || ok[j] || top[j] < 0.93 * top[i] || top[j] < 80) continue; ok[j] = 1; todo.push(j); } }
-    const Q = Uint8Array.from(P); if (!ok.some(v => v)) return Q;
-    const g = new Float32Array(gw * gh); for (let i = 0; i < g.length; i++) g[i] = ok[i] ? top[i] : 0;
-    fillGaps(g, ok, gw, gh, 1);
-    gridRows(g, gw, gh, cell, w, h, (y, row) => { for (let x = 0, i = y * w; x < w; x++, i++) if (row[x] > Q[i]) Q[i] = row[x]; });
-    return Q;
-  }
-  /* Wide dark areas: thick letters, bars, coloured panels. Where one is a flat colour with nothing darker on it, the paper
-   * level P is lifted to that of the sheet around it, so it is cut out like any other ink. A panel with print on it is
-   * returned as a fill to be painted under the print: { on: which pixels, deep, rgb, D: how dark each pixel is }. On such a panel G and P are
-   * told against its own colour, for black print is hardly darker than a strong yellow when both are told against white. */
-  function solids(im, L, G, P, Q, w, h, mm) {
-    const { data, n } = im, S = new Uint8Array(w * h), fills = []; let some = 0; for (let i = 0; i < S.length; i++) if (Q[i] - P[i] > 24) { S[i] = 1; some++; }
-    if (some < 4 * mm * mm) return fills;
-    const inner = reach(S, w, h, Math.max(2, Math.round(0.35 * mm)), false), R = runsOf(S, w, h), big = Array.from(R.area, a => a >= 3 * mm * mm), m = Array.from(big, b => (b ? { i: 0, hist: new Uint32Array(256), lum: new Uint32Array(256), f: 0, r: 0, g: 0, b: 0, d: 0, kind: 0, steps: 0 } : { kind: 0, d: 0 })), every = f => { for (let y = 0; y < h; y++) for (let r = R.at[y]; r < R.at[y + 1]; r++) f(R.id[r], y * w + R.a[r], y * w + R.b[r]); }, each = f => every((c, a, b) => { if (big[c]) f(c, a, b); });
-    every((c, a, b) => { const e = m[c]; if (!big[c]) { for (let i = a; i < b; i++) e.d += Q[i] - G[i]; return; } for (let i = a; i < b; i++) if (inner[i]) { e.i++; e.hist[G[i]]++; e.lum[L[i]]++; if (Math.abs(G[i] - G[i - 1]) + Math.abs(G[i] - G[i - w]) > 9) e.steps++; } });
-    m.forEach((e, c) => { // flat: one tone holds most of it, whatever light letters or dark print stand in it
-      if (!big[c]) { if (e.d > 60 * R.area[c]) e.kind = 1; return; } // a stroke just too wide to be seen as one
-      if (e.i < 0.25 * R.area[c]) return; let s = 0, u = 0, top = 0; for (let v = 0; v < 256; v++) { s += e.hist[v] - (v > 14 ? e.hist[v - 15] : 0); if (s > top) { top = s; u = v - 7; } }
-      // or a thick letter, its black grainy or smoothly shaded
-      if (top < 0.6 * e.i) { if (R.area[c] > 100 * mm * mm) return; let t = 0, near = 0; for (u = 0; u < 255 && (t += e.hist[u]) < e.i / 2;) u++; for (let v = Math.max(0, u - 20); v <= Math.min(255, u + 20); v++) near += e.hist[v]; if (u < 110 && near > 0.75 * e.i || R.area[c] < 40 * mm * mm && e.steps < 0.1 * e.i) { e.u = u; e.kind = 1; } return; } let ink = 0; for (let v = 0; v < u - 30; v++) ink += e.hist[v]; e.u = Math.max(0, u);
-      let most = 0, black = 0; s = 0; for (let v = 0; v < 256; v++) { s += e.lum[v] - (v > 14 ? e.lum[v - 15] : 0); if (s > most) { most = s; e.v = v - 7; } } for (let v = 0; v < e.v - 45; v++) black += e.lum[v];
-      e.kind = (ink > 0.004 * e.i && u > 70 || black > 0.004 * e.i && e.v > 90 && most > 0.6 * e.i) && (R.area[c] > 60 * mm * mm || e.steps > 0.1 * e.i) ? 2 : 1;
-    });
-    each((c, a, b) => { const e = m[c]; if (e.kind) for (let i = a; i < b; i++) if (inner[i] && Math.abs(G[i] - e.u) < 9 && (e.kind === 1 || Math.abs(L[i] - e.v) < 14)) { const p = i * n; e.f++; e.d += Q[i] - G[i]; e.r += data[p]; e.g += data[p + (n > 1 ? 1 : 0)]; e.b += data[p + (n > 1 ? 2 : 0)]; } });
-    m.forEach((e, c) => { if (e.kind && big[c]) { e.deep = e.d / Math.max(1, e.f); if (e.deep < 20) e.kind = 0; } });
-    const near = Math.max(3, Math.round(1.3 * mm)), lift = new Uint8Array(w * h); let any = 0;
-    every((c, a, b) => { if (m[c].kind === 1) { lift.fill(1, a, b); any++; } });
-    if (any) { const z = reach(lift, w, h, near, true), keep = new Uint8Array(w * h); each((c, a, b) => { if (m[c].kind === 2) keep.fill(1, a, b); }); const k = reach(keep, w, h, near, true); for (let i = 0; i < z.length; i++) if (z[i] && !k[i]) P[i] = Q[i]; }
-    m.forEach((e, c) => { if (e.kind !== 2) return; const rgb = [e.r, e.g, e.b].map(v => v / e.f), a = R.area[c]; let f = fills.find(f => f.rgb.every((v, i) => Math.abs(v - rgb[i]) < 12)); if (!f) { if (fills.length >= 4) return; fills.push(f = { rgb, a: 0, deep: 0, on: new Uint8Array(w * h) }); } f.deep = (f.deep * f.a + e.deep * a) / (f.a + a); f.a += a; e.fill = f; });
-    if (fills.length) {
-      each((c, a, b) => { if (m[c].fill) m[c].fill.on.fill(1, a, b); });
-      fills.forEach(f => { const z = reach(f.on, w, h, near, true), d = new Uint8Array(w * h); for (let i = 0; i < z.length; i++) { const v = z[i] ? Math.min(f.deep, Q[i] - G[i]) : 0; d[i] = v > 0 ? v : 0; f.on[i] = z[i] && 2 * v > f.deep ? 1 : 0; } f.D = d; });
-      if (n > 1) fills.forEach(f => {
-        const c = f.rgb, use = c.map(v => (v > 90 ? 255 / v : 0)), fl = 255 / Math.max(1, (77 * c[0] + 150 * c[1] + 29 * c[2]) / 256); if (!use.some(v => v)) return;
-        let x0 = w, y0 = h, x1 = 0, y1 = 0; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (f.on[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
-        const cw = x1 - x0 + 1, ch = y1 - y0 + 1, r = Math.max(3, Math.round(1.2 * mm)), a = new Uint8Array(cw * ch).fill(255); if (cw < 1 || ch < 1) return; f.own = true;
-        for (let y = 0, j = 0; y < ch; y++) for (let x = 0, i = (y0 + y) * w + x0; x < cw; x++, i++, j++) if (f.on[i]) { const p = i * n, m = Math.min(use[0] ? data[p] * use[0] : 255, use[1] ? data[p + 1] * use[1] : 255, use[2] ? data[p + 2] * use[2] : 255); a[j] = Math.min(255, 51 + 0.8 * m, L[i] * fl); }
-        const b = reach(reach(soften(a, cw, ch), cw, ch, r, true), cw, ch, r, false); for (let y = 0, j = 0; y < ch; y++) for (let x = 0, i = (y0 + y) * w + x0; x < cw; x++, i++, j++) if (f.on[i]) { G[i] = a[j]; P[i] = b[j]; }
-      });
-    }
-    return fills;
-  }
-  function fillShape(f, w, h, W, H, k, MM) { // a panel at the fineness of the mask, with smooth edges
-    const d = k === 1 ? f.D : resize({ data: f.D, w, h, n: 1 }, W, H).data, a = new Float32Array(W * H), b = new Uint8Array(W * H); for (let i = 0; i < a.length; i++) a[i] = 2 * d[i] > f.deep ? 1 : 0;
-    const s = box(a, W, H, Math.max(1, Math.round(0.12 * MM))); for (let i = 0; i < b.length; i++) b[i] = s[i] > 0.5 ? 1 : 0;
-    dropSpecks(b, W, H, Math.round(MM * MM)); return b;
-  }
-  /* A few flat colours for all the pieces of ink. dots: [{ a: area, m, x, y, r, g, b, even: how much lighter the light would make it }], each gets .ink
-   * A piece is judged together with pieces like it nearby, so the letters of a word and the length of a line keep one colour. */
-  function palette(dots, MM, W, H, o) {
-    const least = 1.2 * MM * MM, light = d => 0.299 * d.r + 0.587 * d.g + 0.114 * d.b, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), cell = 3 * MM, gw = Math.ceil(W / cell), gh = Math.ceil(H / cell), grid = Array.from({ length: gw * gh }, () => []);
-    dots.forEach(d => { const e = d.even; d.own = d.f = [light(d) * e * 0.75, (d.r - d.g) * e, (d.b - d.g) * e]; d.m = Math.min(d.a, 0.5 * MM * MM); d.X = Math.min(gw - 1, (d.x / cell) | 0); d.Y = Math.min(gh - 1, (d.y / cell) | 0); grid[d.Y * gw + d.X].push(d); });
-    const around = (d, f) => { for (let y = Math.max(0, d.Y - 1); y <= Math.min(gh - 1, d.Y + 1); y++) for (let x = Math.max(0, d.X - 1); x <= Math.min(gw - 1, d.X + 1); x++) { const g = grid[y * gw + x]; for (let i = 0; i < g.length; i++) f(g[i]); } };
-    for (let t = 0; t < 2; t++) {
-      for (const d of dots) { let m = 0, a = 0, b = 0, c = 0; const [p, q, r] = d.f; around(d, e => { const f = e.f, u = f[0] - p, v = f[1] - q, w = f[2] - r; if (u * u + v * v + w * w < 1444) { m += e.m; a += f[0] * e.m; b += f[1] * e.m; c += f[2] * e.m; } }); d.next = m ? [a / m, b / m, c / m] : d.f; }
-      dots.forEach(d => { d.f = d.next; });
-    }
-    const bins = new Map(); for (const d of dots) { const key = d.f.map(v => Math.round(v / 14)).join(); let b = bins.get(key); if (!b) bins.set(key, b = { m: 0, f: [0, 0, 0] }); b.m += d.a; for (let q = 0; q < 3; q++) b.f[q] += d.f[q] * d.a; }
-    const apart = o.tones || 26, list = [...bins.values()].map(b => ({ m: b.m, f: b.f.map(v => v / b.m) })).sort((p, q) => q.m - p.m), total = list.reduce((s, b) => s + b.m, 0), c = [];
-    for (const b of list) { if (c.length >= 7) break; if (b.m < Math.max(least, 0.001 * total) && c.length) continue; if (c.every(e => far(e.f, b.f) > apart)) c.push({ f: b.f }); }
-    if (!c.length) c.push({ f: [30, 0, 0] });
-    const total3 = () => { c.forEach(e => { e.m = 0; e.s = [0, 0, 0]; e.rgb = [0, 0, 0]; }); for (const d of dots) { if (d.ink < 0) continue; const e = c[d.ink]; e.m += d.a; for (let q = 0; q < 3; q++) e.s[q] += d.f[q] * d.a; e.rgb[0] += d.r * d.a; e.rgb[1] += d.g * d.a; e.rgb[2] += d.b * d.a; } c.forEach(e => { if (e.m) { e.f = e.s.map(v => v / e.m); e.rgb = e.rgb.map(v => v / e.m); } }); };
-    for (let t = 0; t < 8; t++) {
-      for (const d of dots) { let b = 0, bd = Infinity; for (let i = 0; i < c.length; i++) { const v = far(c[i].f, d.f); if (v < bd) { bd = v; b = i; } } d.ink = b; }
-      total3();
-      if (t > 1 && t < 7) { let p = -1, bd = apart * 0.85; c.forEach((a, i) => c.forEach((b, j) => { if (j > i && far(a.f, b.f) < bd) { bd = far(a.f, b.f); p = j; } })); if (p < 0 && c.length > 1) p = c.findIndex(e => e.m < least / 2); if (p >= 0) c.splice(p, 1); else if (t > 3) break; }
-    }
-    // an ink much darker than a piece would leave it dotted: such a piece takes a paler ink, or stays in the background (ink -1); a tiny mark is pale only from blur
-    const fits = (d, i) => 191 - d.own[0] >= (d.tiny ? 0.18 : 0.42) * (191 - c[i].f[0]) || Math.hypot(c[i].f[1] - d.own[1], c[i].f[2] - d.own[2]) > 60 && 191 - d.own[0] >= 0.25 * (191 - c[i].f[0]);
-    const kin = c.map(a => c.map(b => (Math.hypot(a.f[1] - b.f[1], a.f[2] - b.f[2]) < 16 ? 1 : 0.15))), v = c.map(() => 0);
-    for (let t = 0; t < 3; t++) for (const d of dots) { // letters of a word share one ink
-      v.fill(0); let all = 0; around(d, e => { if (e === d || e.ink < 0) return; all += e.m; for (let i = 0; i < v.length; i++) if (e.ink !== i) v[i] += e.m * kin[i][e.ink]; });
-      const pull = 320 * Math.min(1, 2 * MM * MM / (all || 1)); let b = -1, bv = Infinity; for (let i = 0; i < c.length; i++) { if (!fits(d, i)) continue; const q = d.m * far(c[i].f, d.own) ** 2 + pull * v[i]; if (q < bv) { bv = q; b = i; } } d.ink = b;
-    }
-    for (let again = c.length > 1; again;) { // two tones of one ink mixed in the same lines are one ink
-      again = false; const own = c.map(() => 0), lost = c.map(() => c.map(() => 0));
-      for (const d of dots) { if (d.ink < 0) continue; own[d.ink] += d.m; v.fill(0); around(d, e => { if (e !== d && e.ink >= 0) v[e.ink] += e.m; }); const b = v.indexOf(Math.max(...v)); if (b !== d.ink && v[b] > 0) lost[d.ink][b] += d.m; }
-      for (const j of c.map((_, i) => i).sort((a, b) => own[a] - own[b])) { const i = lost[j].indexOf(Math.max(...lost[j])); if (i !== j && own[j] && kin[j][i] === 1 && Math.abs(c[i].f[0] - c[j].f[0]) < 58 && lost[j][i] > 0.35 * own[j]) { dots.forEach(d => { if (d.ink === j) d.ink = i; }); again = true; break; } }
-    }
-    total3();
-    return c.map((e, i) => { // the darker pieces tell a black ink best: thin strokes only look paler because the scan blurs them
-      if (!e.m || Math.max(...e.rgb) - Math.min(...e.rgb) > 45) return { rgb: e.rgb, area: e.m };
-      const own = dots.filter(d => d.ink === i).sort((a, b) => light(a) - light(b)); let m = 0, v = light(own[0]); for (const d of own) { v = light(d); if ((m += d.a) > 0.3 * e.m) break; }
-      const by = clamp(v - light({ r: e.rgb[0], g: e.rgb[1], b: e.rgb[2] }), -30, 0); return { rgb: e.rgb.map(c => Math.max(0, c + by)), area: e.m };
-    });
-  }
-  /* Moves the edges of the ink, pixel by pixel, to where the shapes look most like the scan when they are seen as finely
-   * as it was scanned: thin strokes keep their weight, small openings stay open. A move also has to pay for the bits it
-   * costs in the packed mask (measured with the coder's own contexts), so ragged edges come out clean.
-   * Returns { res: what is painted minus how dark the scan is, for every scanned pixel, mend } */
-  function fit(lab, inks, P, D, hi, deep, w, h, W, H, k, sd, mu, rough) {
-    const T = 5, phi = v => { const z = Math.abs(v) / Math.SQRT2, t = 1 / (1 + 0.3275911 * z), e = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z); return 0.5 * (1 + (v < 0 ? -e : e)); };
-    const plan = (from, to) => { const at = new Int32Array(to), v = new Float32Array(to * T), all = new Float32Array(from), sq = new Float32Array(to); for (let i = 0; i < to; i++) { const a = i / k - 0.5, b = (i + 1) / k - 0.5; at[i] = clamp(Math.round((a + b) / 2) - 2, 0, from - T); for (let j = 0; j < T; j++) { const s = at[i] + j, z = phi((b - s) / sd) - phi((a - s) / sd); v[i * T + j] = z; all[s] += z; } } for (let i = 0; i < to; i++) for (let j = 0; j < T; j++) { v[i * T + j] /= all[at[i] + j] || 1; sq[i] += v[i * T + j] ** 2; } return { at, v, sq }; };
-    const X = plan(w, W), Y = plan(h, H), Xv = X.v, Yv = Y.v, res = new Float32Array(w * h), maps = inks.map(c => c.map && c.gs), g = inks.map(c => c.g), cx = new Int32Array(W), cy = new Int32Array(H), rim = rough / (k * k);
-    for (let x = 0; x < W; x++) cx[x] = Math.min(w - 1, ((x + 0.5) / k) | 0); for (let y = 0; y < H; y++) cy[y] = Math.min(h - 1, ((y + 0.5) / k) | 0) * w;
-    for (let i = 0; i < res.length; i++) res[i] = -D[i];
-    const put = (x, y, v) => { const ax = X.at[x], ay = Y.at[y], a = x * T, b = y * T; for (let j = 0; j < T; j++) { const f = Yv[b + j] * v, R = (ay + j) * w + ax; res[R] += Xv[a] * f; res[R + 1] += Xv[a + 1] * f; res[R + 2] += Xv[a + 2] * f; res[R + 3] += Xv[a + 3] * f; res[R + 4] += Xv[a + 4] * f; } };
-    const depth = (l, x, y) => { const i = cy[y] + cx[x], m = maps[l - 1]; return Math.max(12, P[i] - (m ? m[i] : g[l - 1])); };
-    // what the coder sees around each pixel, and what each surprise costs
-    const N = W * H, ctx = new Uint16Array(N), at = [], bit = []; { let b = 0; const see = (dx, dy) => { at.push(dy * W + dx); bit.push(1 << b++); }; for (let d = 1; d <= 4; d++) see(d, 0); for (let d = -3; d <= 3; d++) see(d, 1); for (let d = -2; d <= 2; d++) see(d, 2); }
-    let list = [], queued = new Uint8Array(N);
-    const queue = (x, y) => { const q = y * W + x; if (x > 3 && y > 1 && x < W - 5 && y < H - 3 && !queued[q]) { queued[q] = 1; list.push(q); } };
-    for (let y = 0, q = 0; y < H; y++) for (let x = 0; x < W; x++, q++) {
-      const c = lab[q];
-      if (c) { put(x, y, depth(c, x, y)); for (let i = 0; i < 16; i++) { const j = q + at[i]; if (j < N) ctx[j] ^= bit[i]; } if (!lab[q - 1] || !lab[q + 1] || !lab[q - W] || !lab[q + W]) queue(x, y); }
-      else if (lab[q + 1] || lab[q + W] || (q && lab[q - 1]) || (y && lab[q - W])) queue(x, y);
-    }
-    const n0 = new Uint32Array(65536), n1 = new Uint32Array(65536), c0 = new Float32Array(65536), c1 = new Float32Array(65536);
-    for (let q = 0; q < N; q++) if (lab[q]) n1[ctx[q]]++; else n0[ctx[q]]++;
-    for (let t = 0; t < 5 && list.length; t++) {
-      for (let i = 0; i < 65536; i++) { const a = n0[i] + 0.4, b = n1[i] + 0.4, t = Math.log2(a + b); c0[i] = t - Math.log2(a); c1[i] = t - Math.log2(b); }
-      const now = list, moved = []; list = [];
-      for (let p = 0; p < now.length; p++) {
-        const q = now[p], c = lab[q], l = lab[q - 1], r = lab[q + 1], u = lab[q - W], d = lab[q + W]; queued[q] = 0;
-        if (c ? l && r && u && d : !(l || r || u || d)) continue;
-        const y = (q / W) | 0, x = q - y * W, v = c || u || l || r || d, z = depth(v, x, y), ax = X.at[x], ay = Y.at[y], a = x * T, b = y * T; let dot = 0;
-        for (let j = 0; j < T; j++) { const R = (ay + j) * w + ax; dot += Yv[b + j] * (Xv[a] * res[R] + Xv[a + 1] * res[R + 1] + Xv[a + 2] * res[R + 2] + Xv[a + 3] * res[R + 3] + Xv[a + 4] * res[R + 4]); }
-        const s = c ? -1 : 1, e = z / Math.max(hi[cy[y] + cx[x]], 0.4 * z), k0 = ctx[q]; // faint strokes beside dark ones count as much as the dark ones
-        let cost = (2 * s * dot / z + X.sq[x] * Y.sq[y]) * (e > 1 ? e * e : 1) + rim * s * (4 - 2 * ((l ? 1 : 0) + (r ? 1 : 0) + (u ? 1 : 0) + (d ? 1 : 0)));
-        if (cost > 14 * mu) continue;
-        let m = c ? c0[k0] - c1[k0] : c1[k0] - c0[k0];
-        for (let i = 0; i < 16; i++) { const j = q + at[i], f = ctx[j], g = f ^ bit[i]; m += lab[j] ? c1[g] - c1[f] : c0[g] - c0[f]; }
-        if (cost + mu * m >= 0) continue;
-        put(x, y, s * z); if (c) { n1[k0]--; n0[k0]++; } else { n0[k0]--; n1[k0]++; } lab[q] = c ? 0 : v; moved.push(q);
-        for (let i = 0; i < 16; i++) { const j = q + at[i], f = ctx[j], g = f ^ bit[i], e = lab[j] ? n1 : n0; e[f]--; e[g]++; ctx[j] = g; }
-      }
-      if (moved.length < 0.00002 * N) break;
-      for (const q of moved) { const y = (q / W) | 0, x = q - y * W; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const e = q + j * W + i; if (e > W && e < N - W && (lab[e] ? !(lab[e - 1] && lab[e + 1] && lab[e - W] && lab[e + W]) : lab[e - 1] || lab[e + 1] || lab[e - W] || lab[e + W])) queue(x + i, y + j); } }
-    }
-    /* The promise behind it all: no spot of about a quarter of a millimetre may be off by more than t of the ink's depth there.
-     * A decimal point or the tick of a letter that the steps above lost is put back, a small opening they closed is opened again.
-     * z: how many scanned pixels wide a spot is, skip: pixels to leave alone. Returns the spots that ink cannot mend (a soft shadow, say). */
-    const mend = (t, z, floor, skip) => {
-      const left = new Uint8Array(w * h), row = new Float32Array(w), moved = [];
-      const nearest = (x, y, d) => { // the ink of the closest mark, or else the one that is as dark as the spot
-        for (let r = 1; r <= 14; r++) for (let i = -r; i <= r; i++) for (const [a, b] of [[x + i, y - r], [x + i, y + r], [x - r, y + i], [x + r, y + i]]) if (a >= 0 && b >= 0 && a < W && b < H && lab[b * W + a]) return lab[b * W + a];
-        let b = 1, bv = Infinity; inks.forEach((c, i) => { const v = Math.abs(depth(i + 1, x, y) - 1.4 * d); if (c.area && v < bv) { bv = v; b = i + 1; } }); return b;
-      };
-      const side = (x, y) => { // on the long straight side of a broad shape half a pixel too much or too little is better than a ragged side
-        if (x < 9 || y < 9 || x > W - 10 || y > H - 10) return false; const c = y * W + x;
-        for (const [a, b] of [[1, W], [W, 1]]) { let ok = true, run = 0, most = 0, bare = false; for (let v = -6; v <= 6 && ok; v++) { const q = c + v * b, on = !!lab[q]; for (let u = -8; u <= 8; u++) if (!!lab[q + u * a] !== on) { ok = false; break; } run = on ? run + 1 : 0; most = Math.max(most, run); bare = bare || !on; } if (ok && bare && most > 4) return true; }
-        return false;
-      };
-      const off = (i, d) => { let m = 0; for (let v = 0; v < z; v++) for (let u = 0, j = i + v * w; u < z; u++, j++) m += res[j] + (D[j] > d ? D[j] - d : 0); return m; }; // darker than the ink itself does not count
-      for (let pass = 0; pass < 2; pass++) for (let y = 1; y < h - z; y++) {
-        row.fill(0); for (let v = 0; v < z; v++) for (let x = 0, j = (y + v) * w; x < w; x++, j++) row[x] += res[j];
-        for (let x = 1, i = y * w + 1; x < w - z; x++, i++) {
-          let m = 0; for (let u = 0; u < z; u++) m += row[x + u];
-          const lim = z * z * t * Math.max(floor, deep[i]); if (m < lim && m > -lim || skip && skip[i]) continue;
-          const miss = m < 0, x0 = Math.max(4, Math.ceil(x * k - 0.5)), x1 = Math.min(W - 6, Math.ceil((x + z) * k - 0.5) - 1), y0 = Math.max(2, Math.ceil(y * k - 0.5)), y1 = Math.min(H - 4, Math.ceil((y + z) * k - 0.5) - 1), X0 = (x0 + x1) >> 1, Y0 = (y0 + y1) >> 1; if (Math.abs(m) < 1.8 * lim && side(X0, Y0)) continue; let ink = 0;
-          for (let v = y0; v <= y1 && !ink; v++) for (let u = x0; u <= x1 && !ink; u++) ink = lab[v * W + u];
-          const touch = ink; let d = 0; for (let v = 0; v < z; v++) for (let u = 0; u < z; u++) d = Math.max(d, D[i + v * w + u]); if (!ink) ink = nearest(X0, Y0, d);
-          const deepest = depth(ink, X0, Y0); if (miss) { m = off(i, deepest); if (m > -lim) continue; }
-          if (miss && d < 0.45 * deepest) { // pale: a tiny mark blurred by the scan is ink all the same, a wide pale area is not
-            let ring = 0; for (let j = -3; j <= z + 2; j++) for (const p of [(y - 3) * w + x + j, (y + z + 2) * w + x + j, (y + j) * w + x - 3, (y + j) * w + x + z + 2]) if (p >= 0 && p < D.length && D[p] > ring) ring = D[p];
-            if (touch) continue; if (d < 0.22 * deepest || ring > 0.45 * d) { for (let v = 0; v < z; v++) left.fill(1, i + v * w, i + v * w + z); continue; }
-          }
-          for (let n = 0; n < 16 && (miss ? m < -0.7 * lim : m > 0.7 * lim); n++) {
-            let bq = -1, bv = -1e-4;
-            for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++) {
-              const q = v * W + u; if (miss ? lab[q] : !lab[q]) continue;
-              const e = depth(miss ? ink : lab[q], u, v), a = u * T, b = v * T; let dot = 0; for (let j = 0; j < T; j++) { const R = (Y.at[v] + j) * w + X.at[u]; dot += Yv[b + j] * (Xv[a] * res[R] + Xv[a + 1] * res[R + 1] + Xv[a + 2] * res[R + 2] + Xv[a + 3] * res[R + 3] + Xv[a + 4] * res[R + 4]); }
-              const s = miss ? 1 : -1, n4 = (lab[q - 1] ? 1 : 0) + (lab[q + 1] ? 1 : 0) + (lab[q - W] ? 1 : 0) + (lab[q + W] ? 1 : 0), c = 2 * s * dot / e + X.sq[u] * Y.sq[v] - 0.25 * rim * s * n4; if (c < bv) { bv = c; bq = q; }
-            }
-            if (bq < 0) break;
-            const v = (bq / W) | 0, u = bq - v * W; put(u, v, (miss ? 1 : -1) * depth(miss ? ink : lab[bq], u, v)); lab[bq] = miss ? ink : 0; moved.push(bq); m = off(i, deepest);
-          }
-          row.fill(0); for (let v = 0; v < z; v++) for (let x = 0, j = (y + v) * w; x < w; x++, j++) row[x] += res[j];
-        }
-      }
-      return { left, moved };
-    };
-    return { res, mend };
-  }
-  /* The side of a bar or a line that falls halfway into a row of pixels comes out as a row of teeth, for that is the closest grey. A straight side
-   * looks better: along such a row each pixel goes with most of its neighbours, so teeth go and the steps of a slanting line stay. */
-  function straighten(lab, W, H) {
-    const go = (from, n, a, b, m) => { // n pixels along (step a) in each of m lines (step b)
-      const v = new Uint8Array(n), next = new Uint8Array(n);
-      for (let l = 4; l < m - 4; l++) for (let x = 0, q = from + l * b; x < n; x++, q += a) {
-        const up = lab[q - b], down = lab[q + b]; if (!up === !down) continue;
-        const s = down ? b : -b, x0 = x; let thick = 0; // the ink lies on the side of s
-        for (let p = q; x < n && lab[p + s] && !lab[p - s] && !lab[p - 2 * s]; x++, p += a) { v[x] = lab[p] ? 1 : 0; if (lab[p + 2 * s] && lab[p + 3 * s] && lab[p + 4 * s]) thick++; }
-        const len = x - x0; if (len < 16 || len < 48 && thick < 0.8 * len) { if (len) { x--; q += (len - 1) * a; } continue; }
-        let sum = 0, teeth = 0; const r = clamp(len >> 2, 9, 60); for (let i = x0 + 1; i < x; i++) if (v[i] !== v[i - 1]) teeth++;
-        if (teeth > 1) {
-          for (let i = x0; i < Math.min(x, x0 + r); i++) sum += v[i];
-          for (let i = x0, c = Math.min(len, r); i < x; i++) { if (i + r < x) { sum += v[i + r]; c++; } if (i - r - 1 >= x0) { sum -= v[i - r - 1]; c--; } next[i] = 2 * sum > c ? 1 : 2 * sum < c ? 0 : v[i]; }
-          for (let i = x0, p = q; i < x; i++, p += a) if (next[i] !== v[i]) lab[p] = next[i] ? lab[p + s] : 0;
-        }
-        x--; q += (len - 1) * a;
-      }
-    };
-    go(0, W, 1, W, H); go(0, H, W, 1, W);
-  }
-  /* Regions that flat inks on paper cannot tell, as pictures: many poorly told cells close together, with the shaded cells
-   * around them. miss: how far each cell is off, dim: how much darker than the sheet its ground is, full: how much ink it has.
-   * [{ x0, y0, x1, y1 (cells), on: the cells that belong to it, cells: how many }] */
-  function pictures(miss, dim, full, gw, gh, care) {
-    const usual = Array.from(miss).filter((v, i) => full[i] > 0.04).sort((a, b) => a - b), hot = clamp(1.7 * (usual[(usual.length * 0.6) | 0] || 0), 6.5 * care, 13 * care), a = new Float32Array(gw * gh), out = [];
-    for (let i = 0; i < a.length; i++) if (miss[i] > hot) a[i] = miss[i] > 2 * hot ? 1.5 : 1;
-    if (!a.some(v => v)) return out;
-    const dense = box(a, gw, gh, 3), on = new Uint8Array(gw * gh), core = new Uint8Array(gw * gh); for (let i = 0; i < on.length; i++) { if (dense[i] > 0.2) core[i] = on[i] = 1; else if (dim[i] > 12) on[i] = 1; }
-    const R = runsOf(on, gw, gh), c2 = new Uint32Array(R.parts), sure = new Float32Array(R.parts), each = f => { for (let y = 0; y < gh; y++) for (let r = R.at[y]; r < R.at[y + 1]; r++) for (let x = R.a[r]; x < R.b[r]; x++) f(R.id[r], y * gw + x); };
-    each((c, i) => { if (core[i]) c2[c]++; if (miss[i] > 13 * care) sure[c] += 1 / 0.07; else if (dim[i] > 12) sure[c] += 1 / 0.25; });
-    for (let c = 0; c < R.parts; c++) {
-      if (c2[c] < 40 || c2[c] < 0.04 * R.area[c] || sure[c] < R.area[c]) continue;
-      const p = new Uint8Array(gw * gh), seen = new Uint8Array(gw * gh), st = []; each((e, i) => { if (e === c) p[i] = 1; });
-      const rim = reach(p, gw, gh, 1, true); for (let i = 0; i < p.length; i++) if (!p[i] && rim[i] && (dim[i] > 3 || miss[i] > 5)) p[i] = 1;
-      for (let x = 0; x < gw; x++) st.push(x, (gh - 1) * gw + x); for (let y = 0; y < gh; y++) st.push(y * gw, y * gw + gw - 1); // what it encloses belongs to it
-      while (st.length) { const i = st.pop(); if (seen[i] || p[i]) continue; seen[i] = 1; const x = i % gw, y = (i / gw) | 0; if (x) st.push(i - 1); if (x < gw - 1) st.push(i + 1); if (y) st.push(i - gw); if (y < gh - 1) st.push(i + gw); }
-      const e = { x0: gw, y0: gh, x1: 0, y1: 0, on: p, cells: 0 }; for (let i = 0; i < p.length; i++) { if (!seen[i]) p[i] = 1; if (!p[i]) continue; e.cells++; const x = i % gw, y = (i / gw) | 0; e.x0 = Math.min(e.x0, x); e.x1 = Math.max(e.x1, x); e.y0 = Math.min(e.y0, y); e.y1 = Math.max(e.y1, y); }
-      if (e.cells > 140) out.push(e);
-    }
-    return out;
-  }
-  // Takes the faint grain and ghosts out of a background: places that vary less than about t levels become their own average.
-  function calm(bg, t) {
-    const { a, w, h } = bg, n = w * h, r = Math.max(2, Math.round(0.004 * Math.max(w, h))), plane = q => { const p = new Float32Array(n); for (let i = 0, j = q; i < n; i++, j += 3) p[i] = a[j]; return p; }, c = [plane(0), plane(1), plane(2)], m = c.map(p => box(p, w, h, r)), v = new Float32Array(n);
-    for (let q = 0; q < 3; q++) { const p = c[q], s = new Float32Array(n); for (let i = 0; i < n; i++) s[i] = p[i] * p[i]; const b = box(s, w, h, r), u = m[q]; for (let i = 0; i < n; i++) { const e = b[i] - u[i] * u[i]; if (e > v[i]) v[i] = e; } }
-    for (let i = 0; i < n; i++) { const e = v[i], k = e > 0 ? e * e / (e * e + t * t * t * t) : 0; for (let q = 0; q < 3; q++) a[i * 3 + q] = m[q][i] + k * (c[q][i] - m[q][i]); }
-  }
-  // A background of soft shading only needs few pixels: halved for as long as hardly any spot moves by more than t levels.
-  function coarser(bg, t) {
-    for (let n = 0; n < 2 && Math.min(bg.w, bg.h) > 160; n++) {
-      const { a, w, h } = bg, W = Math.round(w / 2), H = Math.round(h / 2), b = new Float32Array(W * H * 3), m = new Float32Array(W * H), row = new Float32Array(w * 3);
-      for (let y = 0; y < h; y++) { const R = Math.min(H - 1, (y * H / h) | 0) * W; for (let x = 0; x < w; x++) { const j = R + Math.min(W - 1, (x * W / w) | 0), i = (y * w + x) * 3; m[j]++; b[j * 3] += a[i]; b[j * 3 + 1] += a[i + 1]; b[j * 3 + 2] += a[i + 2]; } }
-      for (let j = 0; j < m.length; j++) { b[j * 3] /= m[j]; b[j * 3 + 1] /= m[j]; b[j * 3 + 2] /= m[j]; }
-      const small = { a: b, w: W, h: H, fx: W / w, fy: H / h }; let off = 0; const most = 0.0003 * w * h;
-      for (let y = 0; y < h && off <= most; y++) { stretch(small, b, 3, w, y, row); for (let x = 0, j = 0, i = y * w * 3; x < w; x++, i += 3, j += 3) if (Math.abs(row[j] - a[i]) > t || Math.abs(row[j + 1] - a[i + 1]) > t || Math.abs(row[j + 2] - a[i + 2]) > t) off++; }
-      if (off > most) break; bg = small;
-    }
-    return bg;
-  }
-  /* Splits a page into a light background and a few inks, each a crisp one-bit shape in one flat colour.
-   * im: raw image, dpi: how fine it is on the page, o: { mask, bg, photo } resolutions, q: quality of the background,
-   * pq: quality of the pictures, off: how far a small spot may be from the scan, even: levels a plain background may move, smooth: how much a clean outline is worth, calm: grain taken out of the background, care: below 1 keeps more
-   * of what inks cannot tell, gray, most: pixels in the mask at most.
-   * Returns null when the page does not split well, else { w, h, photo: share of the page that is pictures, parts } with the parts
-   * in the order they are painted, places (at) counted in pixels of the w x h page:
-   *   { kind: 'fill', color }  { kind: 'jpeg', bytes, w, h, gray, at }  { kind: 'mask', bytes, w, h, color, at, map: null or a small JPEG with the colour } */
+  /* im: raw image, dpi: how fine it is on the page. Returns null when the page does not split well (a photo).
+   * o: { mask, bg, photo } resolutions, q: quality of the background, clean: paper is already white */
   function layers(im, dpi, o) {
-    const T0 = Date.now(), note = [], lap = s => { if (o.time) note.push(s + ':' + (Date.now() - T0)); }, care = o.care || 1;
-    let k = o.mask / dpi; if (k > 0.8 && k < 1.25) k = 1;
-    if (k < 1) { im = resize(im, Math.round(im.w * k), Math.round(im.h * k)); dpi *= k; k = 1; }
-    k = Math.min(k, 2.2, Math.max(1, Math.sqrt((o.most || 9e6) / (im.w * im.h))));
-    const { data, w, h, n } = im, N = w * h, W = Math.round(w * k), H = Math.round(h * k), fine = dpi >= 150 ? dpi : clamp(Math.max(w, h) / 14, dpi, 300), mm = fine / 25.4, MM = mm * k; // pixels in a millimetre; a page said to be coarse may just be a scan placed too large
+    // the mask is worked out at 200-320 dpi: low scans are enlarged first, so the letters get smooth edges
+    let k = o.mask / dpi; if (k > 0.8 && k < 1.25) k = 1; k = Math.min(k, 2.2);
+    const src = luma(im), W = Math.round(im.w * k), H = Math.round(im.h * k), md = dpi * k;
     if (W < 200 || H < 200) return null;
-    const L = luma(im), sigma = noiseOf(L, w, h), g1 = n > 1 ? 1 : 0, b1 = n > 1 ? 2 : 0;
-    // the paper: the commonest light tone
-    const hist = new Uint32Array(256); for (let i = 0; i < N; i += 3) hist[L[i]]++;
-    let light = 0, best = 0; for (let v = 255; v > 90; v--) { const s = hist[v] + (hist[v - 1] || 0) + (hist[v + 1] || 0); if (s > best) { best = s; light = v; } }
-    const sheet = [0, 0, 0]; { let m = 0; for (let i = 0; i < N; i += 7) if (Math.abs(L[i] - light) <= 3) { m++; sheet[0] += data[i * n]; sheet[1] += data[i * n + g1]; sheet[2] += data[i * n + b1]; } for (let c = 0; c < 3; c++) sheet[c] = m ? sheet[c] / m : 255; }
-    // G: grey picture in which coloured ink is nearly as deep as black ink
-    const G = new Uint8ClampedArray(N), [gr, gg, gb] = sheet.map(v => 255 / Math.max(60, v)), gl = 255 / Math.max(60, light);
-    if (n === 1) for (let i = 0; i < N; i++) G[i] = L[i] * gl;
-    else for (let i = 0, p = 0; i < N; i++, p += n) { const a = data[p] * gr, b = data[p + 1] * gg, c = data[p + 2] * gb, m = a < b ? (a < c ? a : c) : b < c ? b : c, v = 51 + 0.8 * m, l = L[i] * gl; G[i] = v < l ? v : l; }
-    const tone = (r, g, b) => { const l = (r * 77 + g * 150 + b * 29) / 256 * gl; return Math.min(255, l, n > 1 ? 51 + 0.8 * Math.min(r * gr, g * gg, b * gb) : 255); };
-    // P: the paper under the print, everything thinner than 2.4 mm wiped out; D: how dark the print is on it
-    const r1 = Math.max(3, Math.round(1.2 * mm)), P = reach(reach(soften(G, w, h), w, h, r1, true), w, h, r1, false), Q = sheetLevel(P, w, h, mm), fills = solids(im, L, G, P, Q, w, h, mm), D = new Uint8ClampedArray(N);
-    for (let i = 0; i < N; i++) D[i] = P[i] - G[i];
-    const soft = blurOf(D, w, h), dust = Math.max(18, 5 * sigma, sigma < 0.2 ? 0 : 1.5 * Math.min(1, sigma / 1.2) * grainOf(D, w, h, Math.max(4, Math.round(2 * mm))));
-    lap('paper');
+    let Y = k === 1 ? src : resize({ data: src, w: im.w, h: im.h, n: 1 }, W, H).data;
+    const sharp = o.crisp || (k >= 1.25 ? 0.6 : 0); if (sharp) Y = crisp(Y, W, H, md, sharp);
+    const cell = Math.max(12, Math.round(md / 10)), sigma = noiseOf(src, im.w, im.h);
+    const lv = cellLevels(Y, W, H, cell, [0.03, 0.9]), { gw, gh } = lv, dark = lv.at[0];
+    let paper = spread(lv.at[1], gw, gh, 1, Math.max); paper = box(paper, gw, gh, 1);
+    const deep = new Float32Array(gw * gh); for (let i = 0; i < deep.length; i++) deep[i] = Math.max(0, paper[i] - dark[i]);
+    const contrast = box(spread(deep, gw, gh, 1, Math.max), gw, gh, 1), least = Math.max(24, 4.5 * sigma);
+    const bits = new Uint8Array(W * H), cut = new Float32Array(gw * gh);
+    for (let i = 0; i < cut.length; i++) cut[i] = paper[i] - Math.max(least, 0.46 * contrast[i]);
+    gridRows(cut, gw, gh, cell, W, H, (y, row) => { const R = y * W; for (let x = 0; x < W; x++) if (Y[R + x] < row[x]) bits[R + x] = 1; });
+    dropSpecks(bits, W, H, Math.max(3, Math.round(6 * (md / 300) * (md / 300))));
+    const weak = faintMarks(Y, W, H, md, bits, { gw, gh, cell, contrast }, Math.max(12, 5 * sigma), 0);
 
-    // ---------- the shapes: darker than halfway between the darkest and the lightest spot close by ----------
-    const sx = new Int32Array(W), sy = new Int32Array(H); for (let x = 0; x < W; x++) sx[x] = Math.min(w - 1, ((x + 0.5) / k) | 0); for (let y = 0; y < H; y++) sy[y] = Math.min(h - 1, ((y + 0.5) / k) | 0) * w;
-    const hi = reach(D, w, h, Math.max(1, Math.round(0.22 * mm)), true), deep = reach(hi, w, h, Math.max(2, Math.round(0.9 * mm)), true), lab = new Uint8Array(W * H);
-    {
-      const lo = reach(D, w, h, Math.max(1, Math.round(0.22 * mm)), false), Du = k === 1 ? D : resize({ data: D, w, h, n: 1 }, W, H).data;
-      for (let y = 0, i = 0; y < H; y++) { const R = sy[y]; for (let x = 0; x < W; x++, i++) { const j = R + sx[x], a = hi[j]; if (a < dust) continue; const b = lo[j], v = Du[i]; if (a - b > 0.3 * deep[j] ? 2 * v > a + b : 2 * v > deep[j]) lab[i] = 1; } }
+    // colour of the ink, on a coarse grid; pixels in the middle of the strokes count most
+    const n = im.n, fc = Math.max(4, Math.round(md / 36)), fw = Math.ceil(W / fc), fh = Math.ceil(H / fc), ink = new Float32Array(fw * fh * 3), iw = new Float64Array(fw * fh), full = new Float32Array(fw * fh), ik = 1 / k;
+    for (let y = 0; y < H; y++) { const sy = Math.min(im.h - 1, ((y + 0.5) * ik) | 0) * im.w, gy = ((y / fc) | 0) * fw, py = Math.min(gh - 1, (y / cell) | 0) * gw; for (let x = 0; x < W; x++) if (bits[y * W + x]) {
+      const p = (sy + Math.min(im.w - 1, ((x + 0.5) * ik) | 0)) * n, j = gy + ((x / fc) | 0), c = Math.max(1, paper[py + Math.min(gw - 1, (x / cell) | 0)] - Y[y * W + x]), v = c * c * c * c;
+      iw[j] += v; full[j]++; for (let q = 0; q < 3; q++) ink[j * 3 + q] += v * im.data[p + (n > 1 ? q : 0)];
+    } }
+    let total = 0; for (let i = 0; i < iw.length; i++) if (iw[i]) { for (let q = 0; q < 3; q++) ink[i * 3 + q] /= iw[i]; total++; }
+    if (!total) total = 1;
+    // background: everything that is not ink, the holes under the letters filled from around them
+    const ground = (res, plain) => {
+      const s = Math.min(1, res / dpi), bw = Math.max(8, Math.round(im.w * s)), bh = Math.max(8, Math.round(im.h * s)), a = new Float32Array(bw * bh * 3), wt = new Float32Array(bw * bh), fx = bw / im.w, fy = bh / im.h;
+      const near = (x, y) => { const X = Math.min(W - 1, ((x + 0.5) * k) | 0), Yy = Math.min(H - 1, ((y + 0.5) * k) | 0), r = Math.max(1, Math.round(md / 200)); for (let j = -r; j <= r; j += r) for (let i = -r; i <= r; i += r) { const p = clamp(Yy + j, 0, H - 1) * W + clamp(X + i, 0, W - 1); if (bits[p] || weak[p]) return true; } return false; };
+      for (let y = 0; y < im.h; y++) { const R = Math.min(bh - 1, (y * fy) | 0) * bw; for (let x = 0; x < im.w; x++) { if (!(plain && plain(x, y)) && near(x, y)) continue; const j = R + Math.min(bw - 1, (x * fx) | 0), p = (y * im.w + x) * n; wt[j]++; a[j * 3] += im.data[p]; a[j * 3 + 1] += im.data[p + (n > 1 ? 1 : 0)]; a[j * 3 + 2] += im.data[p + (n > 1 ? 2 : 0)]; } }
+      const whole = 1 / (fx * fy);
+      for (let i = 0; i < wt.length; i++) { if (wt[i] < 0.06 * whole) { wt[i] = 0; a[i * 3] = a[i * 3 + 1] = a[i * 3 + 2] = 0; } else { for (let q = 0; q < 3; q++) a[i * 3 + q] /= wt[i]; wt[i] = 1; } }
+      return { a: fillGaps(a, wt, bw, bh, 3), w: bw, h: bh };
+    };
+    const low = ground(o.bg);
+    // where ink on paper does not explain the picture (photos, pencil shading, faint print), the picture itself is kept
+    const s2 = Math.min(1, 150 / dpi), tw = Math.round(im.w * s2), th = Math.round(im.h * s2), small = resize({ data: src, w: im.w, h: im.h, n: 1 }, tw, th).data, diff = new Float32Array(tw * th), cover = resize({ data: bits.map(v => v * 255), w: W, h: H, n: 1 }, tw, th).data, qx = tw / W, qy = th / H;
+    const L = (a, i) => 0.299 * a[i * 3] + 0.587 * a[i * 3 + 1] + 0.114 * a[i * 3 + 2];
+    for (let y = 0; y < th; y++) { const by = clamp((y + 0.5) / th * low.h - 0.5, 0, low.h - 1), y0 = by | 0, y1 = Math.min(low.h - 1, y0 + 1), ky = by - y0, gy = Math.min(fh - 1, ((y + 0.5) / qy / fc) | 0) * fw; for (let x = 0; x < tw; x++) {
+      const bx = clamp((x + 0.5) / tw * low.w - 0.5, 0, low.w - 1), x0 = bx | 0, x1 = Math.min(low.w - 1, x0 + 1), kx = bx - x0, i = y * tw + x, j = gy + Math.min(fw - 1, ((x + 0.5) / qx / fc) | 0);
+      const g = (L(low.a, y0 * low.w + x0) * (1 - kx) + L(low.a, y0 * low.w + x1) * kx) * (1 - ky) + (L(low.a, y1 * low.w + x0) * (1 - kx) + L(low.a, y1 * low.w + x1) * kx) * ky, c = cover[i] / 255;
+      diff[i] = small[i] - (c && iw[j] ? c * L(ink, j) + (1 - c) * g : g);
+    } }
+    const soft = box(diff, tw, th, 1), B = 10, cw = Math.ceil(tw / B), ch = Math.ceil(th / B), err = new Float32Array(cw * ch), seen = new Float32Array(cw * ch);
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) { const j = ((y / B) | 0) * cw + ((x / B) | 0); err[j] += Math.abs(soft[y * tw + x]); seen[j]++; }
+    for (let j = 0; j < err.length; j++) err[j] /= seen[j];
+    const wide = box(err, cw, ch, 1), limit = Math.max(6.5, 1.6 * sigma) * (o.loose || 1), flag = new Float32Array(cw * ch);
+    for (let j = 0; j < flag.length; j++) flag[j] = wide[j] > limit || err[j] > 2.2 * limit ? 1 : 0;
+    // ink that covers most of a place and keeps changing its tone is a picture, not print (a solid box keeps one tone)
+    const thick = box(full.map(v => v / (fc * fc)), fw, fh, 3), tone = new Float32Array(fw * fh), has = Float32Array.from(iw, v => (v ? 1 : 0));
+    for (let i = 0; i < tone.length; i++) tone[i] = iw[i] ? L(ink, i) : 0;
+    const m0 = box(has, fw, fh, 2), m1 = box(tone, fw, fh, 2), m2 = box(tone.map(v => v * v), fw, fh, 2);
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const i = y * fw + x; if (thick[i] < 0.42 || m0[i] < 0.5) continue;
+      const m = m1[i] / m0[i], v = m2[i] / m0[i] - m * m;
+      if (v > 30) flag[Math.min(ch - 1, ((y + 0.5) * fc * qy / B) | 0) * cw + Math.min(cw - 1, ((x + 0.5) * fc * qx / B) | 0)] = 1;
     }
-    const R = runsOf(lab, W, H), least = Math.max(2, Math.round((sigma < 1.2 ? 0.022 : 0.04) * MM * MM)), each = f => { for (let y = 0, p = 0; y < H; y++) for (let r = R.at[y]; r < R.at[y + 1]; r++) { const c = R.id[r], a = R.a[r], b = R.b[r]; if (R.area[c] >= least) f(c, y, a, b, p); p += b - a; } };
-    let inked = 0; for (let r = 0; r < R.n; r++) inked += R.b[r] - R.a[r];
-    lap('cut');
-
-    // ---------- the inks ----------
-    // Letters are judged as a whole, larger shapes (a table with all that touches it) in tiles of a millimetre.
-    const tile = Math.max(6, Math.round(MM)), base = new Int32Array(R.parts), cols = new Int32Array(R.parts), dot = new Set(); let segs = 0;
-    for (let c = 0; c < R.parts; c++) { if (R.area[c] < least) continue; base[c] = segs; const cw = R.x1[c] - R.x0[c], ch = R.y1[c] - R.y0[c]; if (Math.max(cw, ch) > 6 * tile) { cols[c] = (cw / tile | 0) + 1; segs += cols[c] * ((ch / tile | 0) + 1); } else { if (Math.max(cw, ch) < 0.45 * MM) dot.add(segs); segs++; } }
-    // the colour of each piece, taken where it is darkest; a piece of two colours (print over a stamp, a letter with a shadow) is split
-    const seg = new Int32Array(inked), wt = new Float32Array(segs), m1 = new Float32Array(segs * 3), m2 = new Float32Array(segs * 3), f3 = [0, 0, 0], three = p => { const r = data[p], g = data[p + g1], b = data[p + b1]; f3[0] = (77 * r + 150 * g + 29 * b) / 256; f3[1] = r - g; f3[2] = b - g; };
-    each((c, y, a, b, p) => { const row = cols[c] ? base[c] + ((y - R.y0[c]) / tile | 0) * cols[c] : base[c], S = sy[y]; for (let x = a; x < b; x++, p++) { const s = cols[c] ? row + ((x - R.x0[c]) / tile | 0) : row, j = S + sx[x]; seg[p] = 2 * s; if (5 * D[j] < 4 * hi[j]) continue; three(j * n); wt[s]++; for (let q = 0; q < 3; q++) { const v = f3[q]; m1[s * 3 + q] += v; m2[s * 3 + q] += v * v; } } });
-    const axis = new Int8Array(segs).fill(-1); let split = false;
-    for (let s = 0; s < segs; s++) { const m = wt[s]; if (m < 0.12 * MM * MM) continue; let bv = 0; for (let q = 0; q < 3; q++) { const u = m1[s * 3 + q] /= m, v = m2[s * 3 + q] / m - u * u; if (v > (q ? 400 : 900) && v > bv) { bv = v; axis[s] = q; split = true; } } }
-    const mix = split ? new Float32Array(inked * 3) : null, area = new Uint32Array(segs * 2), num = new Float32Array(segs * 2), sum = new Float32Array(segs * 6), mx = new Float64Array(segs * 2), my = new Float64Array(segs * 2);
-    each((c, y, a, b, p) => { const S = sy[y]; for (let x = a; x < b; x++, p++) {
-      let t = seg[p]; const j = S + sx[x], ax = axis[t >> 1];
-      if (ax >= 0) { // by the darkest neighbour, so the pale rim of a dark stroke stays with the stroke
-        let bp = j, bd = -1; const X = sx[x]; for (let u = Math.max(0, S - w); u <= Math.min(N - w, S + w); u += w) for (let e = Math.max(0, X - 1); e <= Math.min(w - 1, X + 1); e++) if (D[u + e] > bd) { bd = D[u + e]; bp = u + e; }
-        three(bp * n); if (f3[ax] > m1[(t >> 1) * 3 + ax]) seg[p] = ++t; if (mix) mix.set(f3, p * 3);
-      }
-      area[t]++; mx[t] += x; my[t] += y; if (5 * D[j] < 4 * hi[j]) continue; const q = j * n; num[t]++; sum[t * 3] += data[q]; sum[t * 3 + 1] += data[q + g1]; sum[t * 3 + 2] += data[q + b1];
-    } });
-    const dots = []; for (let t = 0; t < segs * 2; t++) if (num[t]) { const m = num[t], x = mx[t] / area[t], y = my[t] / area[t]; dots.push({ s: t, a: area[t], tiny: dot.has(t >> 1), x, y, r: sum[t * 3] / m, g: sum[t * 3 + 1] / m, b: sum[t * 3 + 2] / m, even: 255 / Math.max(50, Q[sy[Math.min(H - 1, y | 0)] + sx[Math.min(W - 1, x | 0)]]) }); }
-    const inks = palette(dots, MM, W, H, o), of = new Uint8Array(segs * 2); dots.forEach(d => { of[d.s] = d.ink + 1; }); for (let t = 0; t < of.length; t++) if (!num[t] && area[t]) of[t] = of[t ^ 1] || 1;
-    const hue = inks.map(c => { const [r, g, b] = c.rgb; return [(77 * r + 150 * g + 29 * b) / 256, r - g, b - g]; }), apart = (p, l) => { const c = hue[l - 1], a = 0.75 * (mix[p * 3] - c[0]), b = mix[p * 3 + 1] - c[1], d = mix[p * 3 + 2] - c[2]; return a * a + b * b + d * d; };
-    lab.fill(0); each((c, y, a, b, p) => { for (let x = a, i = y * W + a; x < b; x++, i++, p++) { const t = seg[p]; let l = of[t]; if (l && axis[t >> 1] >= 0 && of[t ^ 1] && of[t ^ 1] !== l && apart(p, of[t ^ 1]) < apart(p, l)) l = of[t ^ 1]; lab[i] = l; } });
-    if (split) for (let t = 0; t < 2; t++) { const old = lab.slice(); each((c, y, a, b, p) => { if (y < 3 || y > H - 4) return; for (let x = a, i = y * W + a; x < b; x++, i++, p++) { if (axis[seg[p] >> 1] < 0 || x < 3 || x > W - 4) continue; const v = [0, 0, 0, 0, 0, 0, 0, 0, 0]; for (let j = -3; j <= 3; j++) for (let e = -3; e <= 3; e++) v[old[i + j * W + e]]++; let m = old[i]; for (let l = 1; l < 9; l++) if (v[l] > v[m]) m = l; lab[i] = m; } }); } // there a pixel goes with most of its neighbours
-    inks.forEach((c, i) => { // under uneven light one ink is not one colour: a small picture of its colour then
-      c.g = tone(...c.rgb); if (c.area < 40 * MM * MM) return;
-      const own = dots.filter(d => d.ink === i), l = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b, cw = Math.max(1, Math.ceil(W / (5 * MM))), ch = Math.max(1, Math.ceil(H / (5 * MM))), a = new Float32Array(cw * ch * 3), m = new Float32Array(cw * ch), at = d => Math.min(ch - 1, (d.y / H * ch) | 0) * cw + Math.min(cw - 1, (d.x / W * cw) | 0), mean = l(...own.reduce((s, d) => [s[0] + d.r * d.a, s[1] + d.g * d.a, s[2] + d.b * d.a], [0, 0, 0]).map(v => v / c.area));
-      own.forEach(d => { const j = at(d); m[j] += d.a; a[j * 3] += d.r * d.a; a[j * 3 + 1] += d.g * d.a; a[j * 3 + 2] += d.b * d.a; });
-      for (let j = 0; j < m.length; j++) if (m[j]) { for (let q = 0; q < 3; q++) a[j * 3 + q] /= m[j]; m[j] = 1; }
-      fillGaps(a, m, cw, ch, 3); const b = new Float32Array(a.length); for (let q = 0; q < 3; q++) box(a.filter((_, j) => j % 3 === q), cw, ch, 1).forEach((v, j) => { b[j * 3 + q] = v; });
-      let v0 = 0, v1 = 0; own.forEach(d => { const j = at(d) * 3, v = l(d.r, d.g, d.b); v0 += d.a * (v - mean) ** 2; v1 += d.a * (v - l(b[j], b[j + 1], b[j + 2])) ** 2; }); v0 /= c.area; v1 /= c.area;
-      if (v0 < 169 || v1 > 0.6 * v0) return;
-      const down = 0.5 * Math.sqrt(v1), g = new Float32Array(cw * ch), row = new Float32Array(w); c.map = { a: b.map(v => Math.max(0, v - down)), w: cw, h: ch, fx: cw / w, fy: ch / h }; for (let j = 0; j < g.length; j++) g[j] = tone(c.map.a[j * 3], c.map.a[j * 3 + 1], c.map.a[j * 3 + 2]);
-      c.gs = new Uint8Array(N); for (let y = 0; y < h; y++) { stretch(c.map, g, 1, w, y, row); c.gs.set(row, y * w); }
-    });
-    // ---------- letters and logos with a shading of their own: their colour is a small picture, their outline stays as crisp as any ink ----------
-    {
-      const on = new Uint8Array(N); for (let y = 0, i = 0; y < H; y++) { const S = sy[y]; for (let x = 0; x < W; x++, i++) if (lab[i]) on[S + sx[x]] = lab[i]; }
-      const core = reach(on, w, h, Math.max(1, Math.round(0.2 * mm)), false), q = Math.max(2, Math.round(0.5 * mm)), qw = Math.ceil(w / q), E = new Float32Array(qw * Math.ceil(h / q) * 4), S = new Float32Array(R.parts * 8), step = Math.max(1, Math.round(0.25 * mm));
-      const wrong = (j, x, y, l) => { const c = inks[l - 1], m = c.map, a = m ? m.a : c.rgb, o = m ? (Math.min(m.h - 1, (y * m.fy) | 0) * m.w + Math.min(m.w - 1, (x * m.fx) | 0)) * 3 : 0, r = data[j * n] - a[o], g = data[j * n + g1] - a[o + 1], b = data[j * n + b1] - a[o + 2]; f3[0] = 0.75 * (77 * r + 150 * g + 29 * b) / 256; f3[1] = r - g; f3[2] = b - g; };
-      for (let y = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, j++) if (core[j]) { const e = ((y / q | 0) * qw + (x / q | 0)) * 4; wrong(j, x, y, on[j]); E[e] += f3[0]; E[e + 1] += f3[1]; E[e + 2] += f3[2]; E[e + 3]++; }
-      const seam = (j, d, l) => { // two inks meet where the scan has no edge
-        const a = inks[on[j] - 1].rgb, b = inks[l - 1].rgb, u = j - d * step, v = j + d * (step + 1); if (u < 0 || v >= N || !core[u] || !core[v]) return 0;
-        const model = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); return Math.hypot(data[u * n] - data[v * n], data[u * n + g1] - data[v * n + g1], data[u * n + b1] - data[v * n + b1]) < 0.5 * model ? 1 : 0;
-      };
-      each((c, y, a, b) => { const J = sy[y], Y = J / w; for (let x = a; x < b; x++) { const X = sx[x], j = J + X; if (!core[j]) continue; const e = ((Y / q | 0) * qw + (X / q | 0)) * 4, m = E[e + 3], o = c * 8; S[o + 3]++; S[o + 6] += data[j * n] - data[j * n + g1]; S[o + 7] += data[j * n + b1] - data[j * n + g1]; for (let t = 0; t < 3; t++) { const v = E[e + t] / m; S[o + t] += v; S[o + 4] += v * v; } const r = on[j + 1], d = on[j + w]; if (r && r !== on[j]) S[o + 5] += seam(j, 1, r); if (d && d !== on[j]) S[o + 5] += seam(j, w, d); } });
-      const found = [];
-      for (let c = 0; c < R.parts; c++) {
-        const o = c * 8, m = S[o + 3]; if (m < 0.8 * MM * MM) continue;
-        const u = [S[o] / m, S[o + 1] / m, S[o + 2] / m], spread = Math.sqrt(Math.max(0, S[o + 4] / m - u[0] * u[0] - u[1] * u[1] - u[2] * u[2])), bw = R.x1[c] - R.x0[c], bh = R.y1[c] - R.y0[c];
-        if (bw * bh > 400 * MM * MM && m < (bw * bh > 0.35 * W * H ? 0.2 : 0.03) * bw * bh) continue; // a table is lines, not a shape
-        found.push({ c, spread, off: Math.hypot(u[1], u[2]), seam: S[o + 5] / MM, hue: Math.hypot(S[o + 6], S[o + 7]) / m, box: [R.x0[c], R.y0[c], R.x1[c], R.y1[c]] });
-      }
-      const far = o.shade || 12, hued = found.filter(f => f.hue > 36 && (f.spread > far || f.off > 2 * far)), rich = found.filter(f => f.seam > 1.5 || hued.includes(f)); // black print may be uneven, and so may a whole page: that is no shading
-      if (o.time) note.push('rich ' + rich.map(f => `${f.spread.toFixed(1)}/${f.seam.toFixed(1)}/${f.off.toFixed(0)}/${f.hue.toFixed(0)}`).slice(0, 40).join(' '));
-      if (rich.length) {
-        const s = Math.min(1, o.photo / dpi), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h * s)), a = new Float32Array(mw * mh * 3), k1 = new Float32Array(mw * mh), pick = new Uint8Array(R.parts), gap = 8 * MM, groups = [];
-        for (const f of rich) { pick[f.c] = 1; let b = f.box; for (let i = groups.length - 1; i >= 0; i--) { const g = groups[i].box; if (b[0] < g[2] + gap && g[0] < b[2] + gap && b[1] < g[3] + gap && g[1] < b[3] + gap) { b = [Math.min(b[0], g[0]), Math.min(b[1], g[1]), Math.max(b[2], g[2]), Math.max(b[3], g[3])]; groups.splice(i, 1); } } groups.push({ box: b }); }
-        for (let more = true; more;) { // the paler letters of the same word
-          more = false; for (const f of found) if (!pick[f.c] && f.hue > 30 && (f.spread > far / 2 || f.off > far)) { const g = groups.find(({ box: g }) => f.box[0] < g[2] + 2 * MM && g[0] < f.box[2] + 2 * MM && f.box[1] < g[3] && g[1] < f.box[3]); if (g) { g.box = [Math.min(g.box[0], f.box[0]), Math.min(g.box[1], f.box[1]), Math.max(g.box[2], f.box[2]), Math.max(g.box[3], f.box[3])]; pick[f.c] = 1; rich.push(f); more = true; } }
-        }
-        while (groups.length > 4) { let p = 0, t = 1, best = Infinity; for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) { const g = groups[i].box, e = groups[j].box, v = (Math.max(g[2], e[2]) - Math.min(g[0], e[0])) * (Math.max(g[3], e[3]) - Math.min(g[1], e[1])); if (v < best) { best = v; p = i; t = j; } } const g = groups[p].box, e = groups[t].box; groups[p].box = [Math.min(g[0], e[0]), Math.min(g[1], e[1]), Math.max(g[2], e[2]), Math.max(g[3], e[3])]; groups.splice(t, 1); }
-        // pieces scattered over a page are the wear of an old print, not a logo
-        const inside = (b, g, by) => b[0] >= g[0] - by && b[1] >= g[1] - by && b[2] <= g[2] + by && b[3] <= g[3] + by;
-        for (let i = groups.length - 1; i >= 0; i--) { const g = groups[i].box, all = (g[2] - g[0]) * (g[3] - g[1]), own = rich.filter(f => inside(f.box, g, 0)); if (all > 0.04 * W * H && own.reduce((s, f) => s + R.area[f.c], 0) < 0.12 * all) { own.forEach(f => { pick[f.c] = 0; f.c = -1; }); groups.splice(i, 1); } }
-        for (let c = 0; c < R.parts; c++) if (!pick[c] && R.area[c] >= least && groups.some(g => inside([R.x0[c], R.y0[c], R.x1[c], R.y1[c]], g.box, MM))) { pick[c] = 1; rich.push({ c, box: [R.x0[c], R.y0[c], R.x1[c], R.y1[c]] }); } // the rest of the word or the sign
-        each((c, y, x0, x1) => { if (!pick[c]) return; const J = sy[y], my1 = Math.min(mh - 1, (J / w * s) | 0) * mw; for (let x = x0; x < x1; x++) { const j = J + sx[x]; if (5 * D[j] < 4 * hi[j]) continue; const e = my1 + Math.min(mw - 1, (sx[x] * s) | 0); k1[e]++; a[e * 3] += data[j * n]; a[e * 3 + 1] += data[j * n + g1]; a[e * 3 + 2] += data[j * n + b1]; } });
-        for (let e = 0; e < k1.length; e++) if (k1[e]) { for (let t = 0; t < 3; t++) a[e * 3 + t] /= k1[e]; k1[e] = 1; }
-        const map = { a: fillGaps(a, k1, mw, mh, 3), w: mw, h: mh, fx: mw / w, fy: mh / h, fine: true }, g = new Float32Array(mw * mh), gs = new Uint8Array(N), row = new Float32Array(w); for (let e = 0; e < g.length; e++) g[e] = tone(a[e * 3], a[e * 3 + 1], a[e * 3 + 2]); for (let y = 0; y < h; y++) { stretch(map, g, 1, w, y, row); gs.set(row, y * w); }
-        const first = inks.length; if (groups.length) groups.forEach(() => inks.push({ rgb: [0, 0, 0], g: 0, area: 0, map, gs }));
-        const of = new Uint8Array(R.parts); for (const f of rich) if (f.c >= 0) of[f.c] = first + 1 + groups.findIndex(g => inside(f.box, g.box, MM));
-        each((c, y, x0, x1) => { if (of[c]) lab.fill(of[c], y * W + x0, y * W + x1); });
+    // small gaps between such places close up; single cells are left to the letters
+    const lone = box(flag, cw, ch, 1); for (let j = 0; j < flag.length; j++) if (flag[j] && lone[j] < 0.23) flag[j] = 0;
+    const keep = spread(spread(flag, cw, ch, 2, Math.max), cw, ch, 1, Math.min);
+    { // pictures are nearly always rectangles: a place that fills most of its frame takes the whole frame
+      const mark = new Uint8Array(cw * ch);
+      for (let s = 0; s < keep.length; s++) {
+        if (!keep[s] || mark[s]) continue;
+        const st = [s]; mark[s] = 1; let a = cw, b = 0, c = ch, d = 0, m = 0;
+        while (st.length) { const p = st.pop(), x = p % cw, y = (p / cw) | 0; m++; a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y); for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + i, Yy = y + j, q = Yy * cw + X; if (X >= 0 && Yy >= 0 && X < cw && Yy < ch && keep[q] && !mark[q]) { mark[q] = 1; st.push(q); } } }
+        if (m >= 30 && m > 0.5 * (b - a + 1) * (d - c + 1)) for (let y = c; y <= d; y++) for (let x = a; x <= b; x++) { keep[y * cw + x] = 1; mark[y * cw + x] = 1; }
       }
     }
-    lap('inks');
-    const { res, mend } = fit(lab, inks, P, D, hi, deep, w, h, W, H, k, soft, o.smooth * clamp((fine / 200) ** 2, 0.5, 1.5), o.rim || 0.045);
-    lap('fit');
-
-    // ---------- the background: everything that is not ink, the holes under the letters filled from around them ----------
-    const cover = new Float32Array(N), own = new Uint8Array(N), used = new Uint8Array(N), flat = new Uint8Array(N), one = 1 / (k * k), rn = Math.max(1, Math.round(0.2 * mm)), rf = Math.max(2, Math.round(0.7 * mm)); let near, far;
-    const wear = () => {
-      cover.fill(0); own.fill(0); used.fill(0); for (let y = 0, i = 0; y < H; y++) { const S = sy[y]; for (let x = 0; x < W; x++, i++) if (lab[i]) { const j = S + sx[x]; used[j] = 1; own[j] = lab[i]; cover[j] += one; } }
-      fills.forEach((f, q) => { f.g = tone(...f.rgb); for (let i = 0; i < N; i++) if (f.on[i]) { used[i] = 1; flat[i] = q + 1; } }); near = reach(used, w, h, rn, true); far = reach(used, w, h, rf, true);
-    };
-    wear();
-    const hid = (i, free) => (near[i] || (far[i] && D[i] > 4)) && !(free && free[i]);
-    const ground = (dots, free) => {
-      const s = Math.min(1, dots / dpi), bw = Math.max(8, Math.round(w * s)), bh = Math.max(8, Math.round(h * s)), a = new Float32Array(bw * bh * 3), kw = new Float32Array(bw * bh), fx = bw / w, fy = bh / h, whole = 1 / (fx * fy);
-      for (let y = 0, i = 0; y < h; y++) { const S = Math.min(bh - 1, (y * fy) | 0) * bw; for (let x = 0; x < w; x++, i++) { if (hid(i, free)) continue; const j = S + Math.min(bw - 1, (x * fx) | 0), p = i * n; kw[j]++; a[j * 3] += data[p]; a[j * 3 + 1] += data[p + g1]; a[j * 3 + 2] += data[p + b1]; } }
-      for (let i = 0; i < kw.length; i++) { const m = kw[i] < 0.2 * whole ? 0 : 1 / kw[i]; for (let q = 0; q < 3; q++) a[i * 3 + q] *= m; kw[i] = m ? 1 : 0; }
-      return { a: fillGaps(a, kw, bw, bh, 3), w: bw, h: bh, fx, fy };
-    };
-    // how far the rebuilt page is from the scan, in the grey picture, two pixels to one
-    const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), cell = 2 * Math.max(2, Math.round(mm)), gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
-    const errors = (bg, gate) => {
-      const g = new Float32Array(bg.w * bg.h), e = new Float32Array(hw * hh), row = new Float32Array(w); for (let i = 0; i < g.length; i++) g[i] = tone(bg.a[i * 3], bg.a[i * 3 + 1], bg.a[i * 3 + 2]);
-      for (let y = 0; y < h; y++) { let i = y * w; if (gate) { const C = ((y / cell) | 0) * gw; let go = false; for (let x = 0; x < gw && !go; x++) go = gate[C + x] > 0; if (!go) continue; } stretch(bg, g, 1, w, y, row); const E = (y >> 1) * hw; for (let x = 0; x < w; x++, i++) { const c = cover[i]; e[E + (x >> 1)] += ((flat[i] ? (fills[flat[i] - 1].own ? 255 : fills[flat[i] - 1].g) : row[x]) - P[i]) * (c < 1 ? 1 - c : 0) - res[i]; } }
-      for (let i = 0; i < e.length; i++) e[i] /= 4; return e;
-    };
-    const cells = (a, aw, ah) => { const m = new Float32Array(gw * gh), c = new Uint32Array(gw * gh), s = aw === w ? cell : cell / 2; for (let y = 0, i = 0; y < ah; y++) { const S = ((y / s) | 0) * gw; for (let x = 0; x < aw; x++, i++) { const j = S + ((x / s) | 0), v = a[i]; m[j] += v < 0 ? -v : v; c[j]++; } } for (let j = 0; j < m.length; j++) m[j] /= c[j] || 1; return m; };
-    const wide = e => cells(box(e, hw, hh, Math.max(1, Math.round(0.2 * mm))), hw, hh);
-    const rest = (bg, miss, lost) => { // what neither ink nor clean paper tells (a shadow, a pale stroke beside a dark one) goes into the background
-      const lim = 7 * care, z0 = cells(lost, w, h), gate = miss.map((v, j) => (v > lim ? v : z0[j] ? 1 : 0)); if (!gate.some(v => v > 0)) return; const e = errors(bg, gate);
-      const a = new Float32Array(bg.a.length), m = new Float32Array(bg.w * bg.h), row = new Float32Array(w * 3), z = box(e, hw, hh, 1), pale = new Uint8Array(hw * hh); for (let j = 0; j < pale.length; j++) if (e[j] > 12) pale[j] = 1;
-      const thick = o.thick === 0 ? pale : new Uint8Array(hw * hh); if (o.thick !== 0) for (let y = 0; y < hh - 1; y++) for (let x = 0, j = y * hw; x < hw - 1; x++, j++) if (pale[j] && pale[j + 1] && pale[j + hw] && pale[j + hw + 1]) thick[j] = thick[j + 1] = thick[j + hw] = thick[j + hw + 1] = 1; // not the last row of a line that ink could not follow
-      for (let y = 0; y < h; y++) {
-        const C = ((y / cell) | 0) * gw; let go = false; for (let x = 0; x < gw && !go; x++) go = gate[C + x] > 0; if (!go) continue;
-        stretch(bg, bg.a, 3, w, y, row); const S = Math.min(bg.h - 1, (y * bg.fy) | 0) * bg.w;
-        for (let x = 0, i = y * w; x < w; x++, i++) {
-          const gt = gate[C + ((x / cell) | 0)]; if (!gt) continue; const c = Math.min(1, cover[i]); if (c > 0.7 || flat[i]) continue;
-          const j = S + Math.min(bg.w - 1, (x * bg.fx) | 0), v = z[(y >> 1) * hw + (x >> 1)]; m[j]++; if (v < 9 || !near[i] && !far[i] || gt === 1 && !lost[i] || !lost[i] && !thick[(y >> 1) * hw + (x >> 1)]) continue;
-          const p = i * n, r = row[x * 3], g = row[x * 3 + 1], b = row[x * 3 + 2], u = Math.min(1, Math.min(1, (v - 9) / 9) * v / Math.max(8, tone(r, g, b) - G[i]) / (1 - c)); a[j * 3] += (data[p] - r) * u; a[j * 3 + 1] += (data[p + g1] - g) * u; a[j * 3 + 2] += (data[p + b1] - b) * u;
-        }
+    if (o.debug) o.debug({ keep, cw, ch, wide, limit });
+    let photo = 0; for (const v of keep) photo += v; photo /= keep.length;
+    if (photo > 0.45) return null;
+    let inks = 0;
+    const ex = tw / W / B, ey = th / H / B;
+    for (let y = 0; y < H; y++) { const R = Math.min(ch - 1, (y * ey) | 0) * cw; for (let x = 0; x < W; x++) if (bits[y * W + x] || weak[y * W + x]) { if (keep[R + Math.min(cw - 1, (x * ex) | 0)]) bits[y * W + x] = 0; else { bits[y * W + x] = 1; inks++; } } }
+    inks /= W * H;
+    if (inks < 0.0004 || inks > 0.35) return null;
+    let g = low;
+    if (photo > 0) {
+      const sx = tw / im.w / B, sy = th / im.h / B;
+      g = ground(o.photo, (x, y) => keep[Math.min(ch - 1, (y * sy) | 0) * cw + Math.min(cw - 1, (x * sx) | 0)]);
+      // the paper around the photos stays at its low resolution, so its grain costs nothing
+      for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+        if (keep[Math.min(ch - 1, ((y + 0.5) / g.h * th / B) | 0) * cw + Math.min(cw - 1, ((x + 0.5) / g.w * tw / B) | 0)]) continue;
+        const bx = clamp((x + 0.5) / g.w * low.w - 0.5, 0, low.w - 1), by = clamp((y + 0.5) / g.h * low.h - 0.5, 0, low.h - 1), x0 = bx | 0, y0 = by | 0, x1 = Math.min(low.w - 1, x0 + 1), y1 = Math.min(low.h - 1, y0 + 1), kx = bx - x0, ky = by - y0;
+        for (let q = 0; q < 3; q++) g.a[(y * g.w + x) * 3 + q] = (low.a[(y0 * low.w + x0) * 3 + q] * (1 - kx) + low.a[(y0 * low.w + x1) * 3 + q] * kx) * (1 - ky) + (low.a[(y1 * low.w + x0) * 3 + q] * (1 - kx) + low.a[(y1 * low.w + x1) * 3 + q] * kx) * ky;
       }
-      for (let j = 0; j < m.length; j++) if (m[j]) for (let q = 0; q < 3; q++) bg.a[j * 3 + q] = clamp(bg.a[j * 3 + q] + a[j * 3 + q] / m[j], 0, 255);
-    };
-    let bg = ground(o.bg);
-    if (n > 1 && !o.gray) { // the hue of each ink: all the light it takes away, soft edges included, in places where it is alone
-      const S = inks.map(() => [0, 0, 0, 0]), row = new Float32Array(w * 3), one = new Uint8Array(hw * hh); for (let y = 0, i = 0; y < h; y++) for (let x = 0, j = (y >> 1) * hw; x < w; x++, i++) { const l = flat[i] ? 255 : own[i], q = j + (x >> 1); if (l && one[q] !== l) one[q] = one[q] ? 255 : l; }
-      const top = reach(one, hw, hh, Math.max(1, Math.round(0.24 * mm)), true), low = reach(one.map(v => (v ? 256 - v : 0)), hw, hh, Math.max(1, Math.round(0.24 * mm)), true); // the largest and the smallest ink close by
-      for (let y = 0; y < h; y++) { const J = (y >> 1) * hw; let go = false; for (let x = 0; x < hw && !go; x++) go = top[J + x] > 0 && top[J + x] === 256 - low[J + x]; if (!go) continue; stretch(bg, bg.a, 3, w, y, row); for (let x = 0, i = y * w; x < w; x++, i++) { const j = J + (x >> 1), c = top[j]; if (!c || c === 255 || c !== 256 - low[j]) continue; const s = S[c - 1], p = i * n; s[3] += cover[i]; s[0] += row[x * 3] - data[p]; s[1] += row[x * 3 + 1] - data[p + 1]; s[2] += row[x * 3 + 2] - data[p + 2]; } }
-      inks.forEach((c, i) => { // its depth stays as the shapes were fitted with
-        const s = S[i]; if (c.map || s[3] < 2 * mm * mm) return; const at = f => [0, 1, 2].map(q => clamp(sheet[q] - f * s[q] / s[3], 0, 255)); let lo = 0.4, up = 1.6; for (let t = 0; t < 12; t++) { const f = (lo + up) / 2; if (tone(...at(f)) > c.g) lo = f; else up = f; }
-        const v = at(lo); if (Math.abs(tone(...v) - c.g) < 6) c.rgb = v;
-      });
     }
-    const e = errors(bg), miss = wide(e);
-    lap('ground');
-
-    // ---------- pictures: where flat inks on paper cannot tell the scan ----------
-    const under = new Uint8Array(N); for (let i = 0; i < N; i++) if (!flat[i] && cover[i] <= 0.5) under[i] = Q[i] - P[i];
-    const shots = pictures(miss, cells(under, w, h), cells(cover, w, h), gw, gh, care); let free = null, share = 0;
-    if (shots.length) {
-      shots.forEach(s => { share += s.cells / (gw * gh); }); if (share > 0.85) return null;
-      free = new Uint8Array(N); shots.forEach(s => { for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) if (s.on[y * gw + x]) for (let v = y * cell; v < Math.min(h, (y + 1) * cell); v++) free.fill(1, v * w + x * cell, v * w + Math.min(w, (x + 1) * cell)); });
-      const inn = new Uint32Array(R.parts); each((c, y, a, b) => { for (let x = a; x < b; x++) if (free[sy[y] + sx[x]]) inn[c]++; });
-      const go = new Uint8Array(N), stay = new Uint8Array(N), small = 20 * MM * MM; each((c, y, a, b) => { if (!inn[c] || R.area[c] > small) return; const t = 2 * inn[c] > R.area[c] ? go : stay; for (let x = a; x < b; x++) t[sy[y] + sx[x]] = 1; }); // letters go in or stay out whole
-      const z = reach(go, w, h, Math.max(2, Math.round(0.4 * mm)), true), keep = reach(stay, w, h, 1, true); for (let i = 0; i < N; i++) if (z[i]) free[i] = 1;
-      for (let y = 0, i = 0; y < H; y++) { const S = sy[y]; for (let x = 0; x < W; x++, i++) if (lab[i] && free[S + sx[x]] && !keep[S + sx[x]]) lab[i] = 0; }
-      shots.forEach(s => { const m = Math.round(6 * mm), x0 = Math.max(0, s.x0 * cell - m), y0 = Math.max(0, s.y0 * cell - m), x1 = Math.min(w, (s.x1 + 1) * cell + m), y1 = Math.min(h, (s.y1 + 1) * cell + m), b = [w, h, 0, 0]; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (free[y * w + x]) { if (x < b[0]) b[0] = x; if (x >= b[2]) b[2] = x + 1; if (y < b[1]) b[1] = y; if (y >= b[3]) b[3] = y + 1; } s.px = b; });
-      fills.forEach(f => { for (let i = 0; i < N; i++) if (free[i]) { f.on[i] = 0; f.D[i] = 0; flat[i] = 0; } });
-      for (let i = 0; i < N; i++) if (free[i]) res[i] = -D[i];
-      wear();
-    }
-    { let a = 0, d = 0; for (let i = 0; i < N; i++) if (cover[i] > 0.5) { a++; d += hi[i]; } if (a > 6 * mm * mm && d / a < 2.4 * dust) return null; } // print hardly darker than the grain of the paper stays a picture
-    const { left: lost, moved } = mend(o.off || 0.3, Math.max(1, Math.round(fine / 100)), 2 * dust, free);
-    for (const q of moved) { const y = (q / W) | 0, x = q - y * W, i = sy[y] + sx[x], X = sx[x], Y = sy[y] / w, v = lab[q]; cover[i] += v ? one : -one; if (cover[i] < 1e-4) { cover[i] = 0; used[i] = own[i] = 0; } if (!v) continue; own[i] = v; if (used[i]) continue; used[i] = 1; for (let j = Math.max(0, Y - rf); j <= Math.min(h - 1, Y + rf); j++) far.fill(1, j * w + Math.max(0, X - rf), j * w + Math.min(w, X + rf + 1)); for (let j = Math.max(0, Y - rn); j <= Math.min(h - 1, Y + rn); j++) near.fill(1, j * w + Math.max(0, X - rn), j * w + Math.min(w, X + rn + 1)); }
-    straighten(lab, W, H);
-    lap('mend');
-
-    // ---------- packing ----------
-    const parts = [], pack = (a, w, h, at, q) => { const u = Uint8ClampedArray.from(a); let c = 0, t = 0; if (n > 1 && !o.gray) for (let i = 0; i < u.length; i += 3) { const v = Math.max(u[i], u[i + 1], u[i + 2]) - Math.min(u[i], u[i + 1], u[i + 2]); if (v > 9) c++; if (v > 5) t++; } const gray = !!o.gray || n === 1 || !o.space && c < 0.0008 * w * h && t < 0.02 * w * h; parts.push({ kind: 'jpeg', w, h, gray, at, bytes: jpeg({ data: u, w, h, n: 3 }, q, { gray }) }); };
-    let sharp = null;
-    if (free) { // under a picture the background only has to be cheap; the picture itself is finer
-      sharp = ground(o.photo, free); bg = ground(o.bg); const kw = new Float32Array(bg.w * bg.h).fill(1);
-      for (let y = 0; y < bg.h; y++) for (let x = 0; x < bg.w; x++) if (free[Math.min(h - 1, ((y + 0.5) / bg.fy) | 0) * w + Math.min(w - 1, ((x + 0.5) / bg.fx) | 0)]) { const j = y * bg.w + x; kw[j] = 0; bg.a[j * 3] = bg.a[j * 3 + 1] = bg.a[j * 3 + 2] = 0; }
-      fillGaps(bg.a, kw, bg.w, bg.h, 3); for (let j = 0; j < miss.length; j++) if (shots.some(s => s.on[j])) miss[j] = 0; rest(bg, miss, lost);
-    } else rest(bg, miss, lost);
-    if (o.calm) calm(bg, o.calm);
-    const mean = [0, 0, 0]; for (let i = 0; i < bg.a.length; i++) mean[i % 3] += bg.a[i]; const paper = mean.map(v => v * 3 / bg.a.length); let off = 0; for (let i = 0; i < bg.a.length; i++) off = Math.max(off, Math.abs(bg.a[i] - paper[i % 3]));
-    const color = c => { const v = c.map(v => Math.round(clamp(v, 0, 255))); return o.gray ? new Array(3).fill(Math.round((77 * v[0] + 150 * v[1] + 29 * v[2]) / 256)) : v; };
-    if (off < 3) parts.push({ kind: 'fill', color: color(paper) }); else { bg = coarser(bg, o.even || 4); pack(bg.a, bg.w, bg.h, [0, 0, W, H], o.q); }
-    shots.forEach(s => { const x0 = Math.floor(s.px[0] * sharp.fx), y0 = Math.floor(s.px[1] * sharp.fy), x1 = Math.min(sharp.w, Math.ceil(s.px[2] * sharp.fx)), y1 = Math.min(sharp.h, Math.ceil(s.px[3] * sharp.fy)), pw = x1 - x0, d = new Float32Array(pw * (y1 - y0) * 3); for (let y = y0; y < y1; y++) d.set(sharp.a.subarray((y * sharp.w + x0) * 3, (y * sharp.w + x1) * 3), (y - y0) * pw * 3); pack(d, pw, y1 - y0, [x0 / sharp.w * W, y0 / sharp.h * H, x1 / sharp.w * W, y1 / sharp.h * H], o.pq || o.q); });
-    const boxes = a => { const b = Array.from({ length: inks.length + 2 }, () => [W, H, 0, 0]); for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const l = a[i]; if (!l) continue; const e = b[l]; if (x < e[0]) e[0] = x; if (x >= e[2]) e[2] = x + 1; if (y < e[1]) e[1] = y; e[3] = y + 1; } return b; };
-    const shape = (a, l, c, map, [x0, y0, x1, y1]) => { // a small stamp gets a small mask; the others all cover the page, so no reader can round them apart
-      if (x1 <= x0) return; if ((x1 - x0) * (y1 - y0) > 0.35 * W * H) { x0 = y0 = 0; x1 = W; y1 = H; }
-      const bw = x1 - x0, bh = y1 - y0, b = new Uint8Array(bw * bh); for (let y = 0, j = 0; y < bh; y++) for (let x = 0, i = (y0 + y) * W + x0; x < bw; x++, i++, j++) if (a[i] === l) b[j] = 1;
-      const p = { kind: 'mask', w: bw, h: bh, at: [x0, y0, x1, y1], color: color(c), bytes: jbig2(b, bw, bh), map: null }; if (o.keep) p.bits = b;
-      if (map) { const cw = map.fine ? Math.max(8, Math.round(bw / W * map.w)) : Math.max(1, Math.ceil(bw / (5 * MM))), ch = map.fine ? Math.max(8, Math.round(bh / H * map.h)) : Math.max(1, Math.ceil(bh / (5 * MM))), u = new Uint8ClampedArray(cw * ch * 3); for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) for (let q = 0; q < 3; q++) { const fx = clamp((x0 + (x + 0.5) / cw * bw) / W * map.w - 0.5, 0, map.w - 1), fy = clamp((y0 + (y + 0.5) / ch * bh) / H * map.h - 0.5, 0, map.h - 1), u0 = fx | 0, v0 = fy | 0, u1 = Math.min(map.w - 1, u0 + 1), v1 = Math.min(map.h - 1, v0 + 1), a = fx - u0, b = fy - v0; u[(y * cw + x) * 3 + q] = (map.a[(v0 * map.w + u0) * 3 + q] * (1 - a) + map.a[(v0 * map.w + u1) * 3 + q] * a) * (1 - b) + (map.a[(v1 * map.w + u0) * 3 + q] * (1 - a) + map.a[(v1 * map.w + u1) * 3 + q] * a) * b; } const gray = !!o.gray || n === 1; p.map = { w: cw, h: ch, gray, bytes: jpeg({ data: u, w: cw, h: ch, n: 3 }, map.fine ? Math.max(70, o.pq || o.q) : 88, { gray }) }; }
-      parts.push(p);
+    const pack = (a, w, h, q) => { // one channel when there is no colour in it
+      const d = Uint8ClampedArray.from(a); let c = 0;
+      if (n > 1) for (let i = 0; i < d.length; i += 3) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 9) c++;
+      const gray = o.gray || c < 0.0008 * w * h;
+      return { bytes: jpeg({ data: d, w, h, n: 3 }, q, { gray }), w, h, gray };
     };
-    fills.forEach(f => { const a = fillShape(f, w, h, W, H, k, MM); shape(a, 1, f.rgb, null, boxes(a)[1]); }); { const b = boxes(lab); inks.forEach((c, i) => shape(lab, i + 1, c.rgb, c.map, b[i + 1])); }
-    lap('pack');
-    return { w: W, h: H, parts, photo: share, note: o.time ? note.join(' ') + ` b${soft.toFixed(2)} d${dust.toFixed(0)}` : '' };
+    let one = [0, 0, 0], sum = 0, vary = 0, tint = 0;
+    for (let i = 0; i < iw.length; i++) { const v = Math.sqrt(Math.sqrt(iw[i])); if (!v) continue; sum += v; for (let q = 0; q < 3; q++) one[q] += v * ink[i * 3 + q]; }
+    one = one.map(v => v / (sum || 1));
+    for (let i = 0; i < iw.length; i++) { const v = Math.sqrt(Math.sqrt(iw[i])); if (!v) continue; const a = ink[i * 3], b = ink[i * 3 + 1], c = ink[i * 3 + 2]; if (Math.max(a, b, c) - Math.min(a, b, c) > 34) tint += v; if (Math.abs(L(ink, i) - (0.299 * one[0] + 0.587 * one[1] + 0.114 * one[2])) > 45) vary += v; }
+    const flat = (o.gray || tint < 0.004 * sum) && vary < 0.03 * sum;
+    let fg = { color: o.gray ? [L(one, 0), L(one, 0), L(one, 0)] : one };
+    if (!flat) { const has = Float32Array.from(iw, v => (v ? 1 : 0)); fg = pack(fillGaps(ink, has, fw, fh, 3), fw, fh, Math.max(50, o.q)); }
+    return { mask: { bytes: jbig2(bits, W, H), w: W, h: H }, bg: pack(g.a, g.w, g.h, o.q), fg, photo, inks, sigma };
   }
   // ---------- หาขอบกระดาษในภาพถ่าย ----------
   const cross = (ax, ay, bx, by) => ax * by - ay * bx;
@@ -2869,10 +2422,10 @@ const PageImage = (() => {
     return lying ? (v > 0 ? 90 : 270) : v > 0 ? 0 : 180;
   }
   // ---------- JPEG เดิม เข้ารหัสใหม่โดยไม่แตะจุดภาพ ----------
-  // Coefficients of a baseline JPEG: { w, h, comps, qt, adobe, head }, or null. head: the marks that tell a reader what the channels are, as they were.
-  function readJpeg(b) {
+  // Reads the coefficients of a baseline JPEG and writes them again as progressive with its own code tables.
+  function repack(b) {
     const u16 = i => b[i] << 8 | b[i + 1], qt = [], hd = [], ha = [];
-    let i = 2, frame = null, restart = 0, adobe = null, jfif = false, at = 0;
+    let i = 2, frame = null, restart = 0, adobe = null, at = 0;
     if (b[0] !== 0xFF || b[1] !== 0xD8) return null;
     while (i < b.length - 4) {
       if (b[i] !== 0xFF) return null;
@@ -2888,7 +2441,6 @@ const PageImage = (() => {
       else if (m >= 0xC2 && m <= 0xCF && m !== 0xC8 && m !== 0xCC) return null;
       else if (m === 0xDD) restart = u16(p);
       else if (m === 0xEE && b[p] === 65 && b[p + 1] === 100) adobe = b.slice(i, end);
-      else if (m === 0xE0 && b[p] === 74 && b[p + 1] === 70) jfif = true;
       else if (m === 0xDA) { if (!frame || !frame.h || b[p] !== frame.c.length) return null; for (let k = 0; k < b[p]; k++) { const c = frame.c.find(v => v.id === b[p + 1 + k * 2]); if (!c) return null; c.d = hd[b[p + 2 + k * 2] >> 4]; c.a = ha[b[p + 2 + k * 2] & 15]; if (!c.d || !c.a) return null; } at = end; break; }
       i = end;
     }
@@ -2909,126 +2461,18 @@ const PageImage = (() => {
     }
     if (bad) return null;
     const used = [...new Set(comps.map(c => c.tq))]; comps.forEach(c => { c.tq = used.indexOf(c.tq); });
-    return { w, h, comps, qt: used.map(t => qt[t]), adobe, head: [...(jfif ? JFIF : []), ...(adobe || [])] };
-  }
-  // The same coefficients written again as progressive with code tables of their own.
-  function repack(b) { const j = readJpeg(b); return j && writeJpeg(j.w, j.h, j.comps, j.qt, j.head); }
-  // One plane of a JPEG in pixels.
-  function planeOf(c, q) {
-    const w = c.bw * 8, h = c.bh * 8, out = new Uint8ClampedArray(w * h), t = new Float32Array(64), u = new Float32Array(64), C = [];
-    for (let f = 0; f < 8; f++) for (let x = 0; x < 8; x++) C.push((f ? 0.5 : Math.SQRT1_2 / 2) * Math.cos((2 * x + 1) * f * Math.PI / 16));
-    for (let by = 0; by < c.bh; by++) for (let bx = 0; bx < c.bw; bx++) {
-      const k = (by * c.bw + bx) * 64; let ac = 0; t.fill(0);
-      for (let z = 0; z < 64; z++) { const v = c.blocks[k + z]; if (v) { t[ZZ[z]] = v * q[ZZ[z]]; if (z) ac = 1; } }
-      const o = by * 8 * w + bx * 8;
-      if (!ac) { const v = t[0] / 8 + 128; for (let y = 0; y < 8; y++) out.fill(v, o + y * w, o + y * w + 8); continue; }
-      for (let r = 0; r < 8; r++) for (let x = 0; x < 8; x++) { let v = 0; for (let f = 0; f < 8; f++) v += t[r * 8 + f] * C[f * 8 + x]; u[r * 8 + x] = v; }
-      for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) { let v = 0; for (let f = 0; f < 8; f++) v += u[f * 8 + x] * C[f * 8 + y]; out[o + y * w + x] = v + 128; }
-    }
-    if (c.cw === w && c.ch === h) return { data: out, w, h, n: 1 };
-    const cut = new Uint8ClampedArray(c.cw * c.ch); for (let y = 0; y < c.ch; y++) cut.set(out.subarray(y * w, y * w + c.cw), y * c.cw);
-    return { data: cut, w: c.cw, h: c.ch, n: 1 };
-  }
-  // Pictures in printing inks (cyan, magenta, yellow, black): browsers cannot hand these over without turning them into screen colours, so
-  // each ink is shrunk on its own and the numbers keep their meaning.
-  function fourInks(m) {
-    const { im } = m, j = im.plain ? { w: im.w, h: im.h, comps: [0, 1, 2, 3].map(i => ({ id: i + 1 })) } : readJpeg(im.bytes); if (!j || j.comps.length !== 4 || (im.plain && m.lossless)) return null;
-    const plane = (c, i) => { if (!im.plain) return planeOf(c, j.qt[c.tq]); const d = new Uint8ClampedArray(im.w * im.h); for (let p = 0, q = i; p < d.length; p++, q += 4) d[p] = im.bytes[q]; return { data: d, w: im.w, h: im.h, n: 1 }; };
-    const k = Math.min(1, m.photo / m.dpi), W = Math.max(8, Math.round(j.w * k)), H = Math.max(8, Math.round(j.h * k)), ycck = !!j.adobe && j.adobe[15] === 2, q = quality(m), tables = [quantTable(q), quantTable(Math.max(20, q - 4))];
-    const same = () => ({ kind: 'same', bytes: writeJpeg(j.w, j.h, j.comps, j.qt, j.head) });
-    if (m.lossless) return same();
-    const s = ycck ? 2 : 1, mcu = 8 * s, bw = Math.ceil(W / mcu) * s, bh = Math.ceil(H / mcu) * s;
-    const comps = j.comps.map((c, i) => {
-      const soft = ycck && (i === 1 || i === 2), cw = soft ? Math.ceil(W / s) : W, ch = soft ? Math.ceil(H / s) : H, p = resize(plane(c, i), cw, ch), t = soft ? 1 : 0, b = soft ? 1 : s;
-      return { id: c.id, blocks: planeBlocks(p.data, cw, ch, soft ? bw / s : bw, soft ? bh / s : bh, tables[t]), bw: soft ? bw / s : bw, bh: soft ? bh / s : bh, cw, ch, hs: b, vs: b, tq: t };
-    });
-    const bytes = writeJpeg(W, H, comps, ycck ? tables : tables.slice(0, 1), j.head || []);
-    if (k > 0.97 && !im.plain && bytes.length > 0.86 * im.bytes.length) return same();
-    return { kind: 'jpeg', w: W, h: H, bytes, inks: true };
-  }
-
-  // ---------- แฟกซ์ (CCITT) -> จุดขาวดำ ----------
-  const FAX = [ // run lengths of white, then of black: the codes in order for 0-63, then 64, 128, ... 1728
-    '00110101 000111 0111 1000 1011 1100 1110 1111 10011 10100 00111 01000 001000 000011 110100 110101 101010 101011 0100111 0001100 0001000 0010111 0000011 0000100 0101000 0101011 0010011 0100100 0011000 00000010 00000011 00011010 00011011 00010010 00010011 00010100 00010101 00010110 00010111 00101000 00101001 00101010 00101011 00101100 00101101 00000100 00000101 00001010 00001011 01010010 01010011 01010100 01010101 00100100 00100101 01011000 01011001 01011010 01011011 01001010 01001011 00110010 00110011 00110100 11011 10010 010111 0110111 00110110 00110111 01100100 01100101 01101000 01100111 011001100 011001101 011010010 011010011 011010100 011010101 011010110 011010111 011011000 011011001 011011010 011011011 010011000 010011001 010011010 011000 010011011',
-    '0000110111 010 11 10 011 0011 0010 00011 000101 000100 0000100 0000101 0000111 00000100 00000111 000011000 0000010111 0000011000 0000001000 00001100111 00001101000 00001101100 00000110111 00000101000 00000010111 00000011000 000011001010 000011001011 000011001100 000011001101 000001101000 000001101001 000001101010 000001101011 000011010010 000011010011 000011010100 000011010101 000011010110 000011010111 000001101100 000001101101 000011011010 000011011011 000001010100 000001010101 000001010110 000001010111 000001100100 000001100101 000001010010 000001010011 000000100100 000000110111 000000111000 000000100111 000000101000 000001011000 000001011001 000000101011 000000101100 000001011010 000001100110 000001100111 0000001111 000011001000 000011001001 000001011011 000000110011 000000110100 000000110101 0000001101100 0000001101101 0000001001010 0000001001011 0000001001100 0000001001101 0000001110010 0000001110011 0000001110100 0000001110101 0000001110110 0000001110111 0000001010010 0000001010011 0000001010100 0000001010101 0000001011010 0000001011011 0000001100100 0000001100101'];
-  const FAXLONG = '00000001000 00000001100 00000001101 000000010010 000000010011 000000010100 000000010101 000000010110 000000010111 000000011100 000000011101 000000011110 000000011111'; // 1792, 1856, ... 2560
-  let faxCodes = null;
-  function fax(m) { // -> one byte per pixel, 1 = black. Throws when the data does not fit the picture exactly.
-    const { bytes: b, w, h, k, align } = m, out = new Uint8Array(w * h);
-    faxCodes = faxCodes || FAX.map(t => {
-      const look = new Int32Array(8192), put = (c, v) => { const s = 13 - c.length, a = parseInt(c, 2) << s; look.fill(c.length << 16 | v, a, a + (1 << s)); };
-      t.split(' ').forEach((c, i) => put(c, i < 64 ? i : (i - 63) * 64)); FAXLONG.split(' ').forEach((c, i) => put(c, 1792 + i * 64)); return look;
-    });
-    let at = 0; const end = b.length * 8;
-    const peek = n => { const i = at >> 3, v = ((b[i] || 0) << 24 | (b[i + 1] || 0) << 16 | (b[i + 2] || 0) << 8 | (b[i + 3] || 0)) >>> 0; return (v << (at & 7) >>> 0) >>> (32 - n); };
-    const run = black => { let n = 0; for (;;) { const v = faxCodes[black][peek(13)]; if (!v || at > end) throw new Error('fax'); at += v >> 16; n += v & 0xFFFF; if ((v & 0xFFFF) < 64) return n; } };
-    const eol = () => { let n = 0; while (at + n + 12 <= end && n < 32 && peek(12) !== 1) { if (peek(12)) return false; at++; n++; } if (peek(12) !== 1 || at + 12 > end) return false; at += 12; return true; };
-    let ref = [w, w], y = 0;
-    for (; y < h; y++) {
-      if (align) at = at + 7 & ~7;
-      let flat = k === 0;
-      if (k >= 0) { const was = at, found = eol(); if (!found) at = was; if (k > 0) { flat = peek(1) === 1; at++; } if (found && !k && peek(12) === 1) break; }
-      else if (peek(24) === 0x001001) break;
-      const cur = []; let a0 = 0, black = 0;
-      if (flat) while (a0 < w) { a0 += run(black); cur.push(a0); black ^= 1; }
-      else {
-        let i = 0, first = true;
-        while (a0 < w) {
-          // b1: the first change on the line above that lies right of a0 and goes to the other colour
-          i = Math.max(0, i - 2); if ((i & 1) !== black) i++;
-          while (i < ref.length && !(ref[i] > a0 || (first && ref[i] === 0 && a0 === 0 && i === 0 && !black))) i += 2;
-          const b1 = i < ref.length ? ref[i] : w, b2 = i + 1 < ref.length ? ref[i + 1] : w; let d;
-          if (peek(1) === 1) { at += 1; d = 0; }
-          else if (peek(3) === 3) { at += 3; d = 1; } else if (peek(3) === 2) { at += 3; d = -1; }
-          else if (peek(3) === 1) { at += 3; const p = a0 + run(black), q = p + run(black ^ 1); cur.push(p, q); a0 = q; first = false; continue; }
-          else if (peek(4) === 1) { at += 4; a0 = b2; first = false; continue; }
-          else if (peek(6) === 3) { at += 6; d = 2; } else if (peek(6) === 2) { at += 6; d = -2; }
-          else if (peek(7) === 3) { at += 7; d = 3; } else if (peek(7) === 2) { at += 7; d = -3; }
-          else throw new Error('fax');
-          a0 = b1 + d; if (a0 < 0 || (cur.length && a0 < cur[cur.length - 1])) throw new Error('fax');
-          cur.push(a0); black ^= 1; first = false;
-        }
-      }
-      if (a0 > w || at > end + 7) throw new Error('fax');
-      for (let i = 0, R = y * w; i < cur.length; i += 2) out.fill(1, R + cur[i], R + (i + 1 < cur.length ? cur[i + 1] : w));
-      ref = []; for (const v of cur) if (ref.length && ref[ref.length - 1] === v) ref.pop(); else ref.push(v); // empty runs are no change
-      while (ref.length && ref[ref.length - 1] >= w) ref.pop();
-    }
-    if (y < h) throw new Error('fax');
-    return out;
+    return writeJpeg(w, h, comps, used.map(t => qt[t]), adobe);
   }
 
   // ---------- งานที่หน้าหลักส่งมา ----------
-  // A PDF viewer goes by the colour space written in the PDF and takes no notice of a profile or a "turn me" mark inside the JPEG. So those are
-  // left out before the browser reads it.
-  function bare(b) {
-    const keep = [b.subarray(0, 2)]; let i = 2;
-    while (i + 4 <= b.length && b[i] === 0xFF) { const m = b[i + 1]; if (m === 0xFF) { i++; continue; } if (m === 0xDA) break; const n = 2 + (b[i + 2] << 8 | b[i + 3]); if (!((m >= 0xE1 && m <= 0xED) || m === 0xEF || m === 0xFE)) keep.push(b.subarray(i, i + n)); i += n; }
-    return i > 2 && i < b.length && b[i] === 0xFF ? new Blob([...keep, b.subarray(i)], { type: 'image/jpeg' }) : new Blob([b], { type: 'image/jpeg' });
-  }
   async function pixels(im) { // -> raw image
-    let out;
-    if (im.type === 'fax' || im.type === 'bits') { const b = im.type === 'fax' ? fax(im) : im.bytes, d = new Uint8Array(b.length), one = im.one || 0; for (let i = 0; i < d.length; i++) d[i] = b[i] ^ one ? 0 : 255; out = { data: d, w: im.w, h: im.h, n: 1 }; }
-    else if (im.type !== 'jpeg') out = { data: im.bytes, w: im.w, h: im.h, n: im.n };
-    else {
-      const file = bare(im.bytes), bmp = await createImageBitmap(file, { imageOrientation: 'none', colorSpaceConversion: 'none' }).catch(() => createImageBitmap(file));
-      if (bmp.width !== im.w || bmp.height !== im.h) { bmp.close(); return null; }
-      const c = typeof document === 'undefined' ? new OffscreenCanvas(im.w, im.h) : Object.assign(document.createElement('canvas'), { width: im.w, height: im.h }), x = c.getContext('2d', { willReadFrequently: true });
-      x.drawImage(bmp, 0, 0); bmp.close();
-      out = { data: x.getImageData(0, 0, im.w, im.h).data, w: im.w, h: im.h, n: 4 }; c.width = c.height = 1;
-    }
-    if (im.decode) { // the PDF's own scale for each channel, for instance a negative
-      const n = out.n, tab = Array.from({ length: im.decode.length >> 1 }, (_, c) => Uint8ClampedArray.from({ length: 256 }, (_, v) => 255 * (im.decode[c * 2] + v / 255 * (im.decode[c * 2 + 1] - im.decode[c * 2])))), d = out.data;
-      for (let p = 0; p < d.length; p += n) for (let c = 0; c < Math.min(3, n); c++) d[p + c] = tab[Math.min(c, tab.length - 1)][d[p + c]];
-    }
-    return out;
-  }
-  // The transparency that goes with a picture, one value per pixel of the picture; null when all of it is solid.
-  async function coverOf(c, w, h) {
-    const a = await pixels(c); if (!a) return undefined;
-    let d = a.data; if (a.n > 1) { d = new Uint8Array(a.w * a.h); for (let i = 0; i < d.length; i++) d[i] = a.data[i * a.n]; }
-    if (d.every(v => v === 255)) return null;
-    return a.w === w && a.h === h ? d : resize({ data: d, w: a.w, h: a.h, n: 1 }, w, h).data;
+    if (im.type !== 'jpeg') return { data: im.bytes, w: im.w, h: im.h, n: im.n };
+    const bmp = await createImageBitmap(new Blob([im.bytes], { type: 'image/jpeg' }), { imageOrientation: 'none' }).catch(() => createImageBitmap(new Blob([im.bytes], { type: 'image/jpeg' })));
+    if (bmp.width !== im.w || bmp.height !== im.h) { bmp.close(); return null; }
+    const c = typeof document === 'undefined' ? new OffscreenCanvas(im.w, im.h) : Object.assign(document.createElement('canvas'), { width: im.w, height: im.h }), x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(bmp, 0, 0); bmp.close();
+    const d = x.getImageData(0, 0, im.w, im.h).data; c.width = c.height = 1;
+    return { data: d, w: im.w, h: im.h, n: 4 };
   }
   function paletteOf(im) { // up to 256 colours, or null
     const { data, w, h, n } = im, map = new Map(), idx = new Uint8Array(w * h), pal = [];
@@ -3066,58 +2510,34 @@ const PageImage = (() => {
     return out;
   }
   const colourless = im => { if (im.n < 3) return true; const { data, w, h, n } = im; let c = 0, m = 0; for (let p = 0; p < w * h * n; p += n * 7) { m++; const a = data[p], b = data[p + 1], d = data[p + 2]; if (Math.max(a, b, d) - Math.min(a, b, d) > 14) c++; } return c < 0.0004 * m; };
-  const weigh = r => r.parts.reduce((s, p) => s + (p.bytes ? p.bytes.length + 190 : 40) + (p.map ? p.map.bytes.length + 190 : 0), 260);
-  // A picture coarser than the level asks for shows each of its pixels larger, faults too, so it gets a little more quality.
-  const quality = m => { const near = m.photo / m.dpi; return near > 1 ? Math.max(m.q, Math.min(90, m.q + 9 * Math.log2(near))) : m.q; };
-  // Transparency: its edges are what draws a stamp, a signature or a logo, so it stays finer than the colours and free of JPEG specks.
-  function feather(m, src) {
-    const { w, h } = src, n = src.n, d = new Uint8Array(w * h); let hard = 0;
-    for (let i = 0; i < d.length; i++) { d[i] = src.data[i * n]; if (d[i] < 3 || d[i] > 252) hard++; }
-    const k = Math.min(1, (m.edge || 200) / m.dpi), W = Math.max(8, Math.round(w * k)), H = Math.max(8, Math.round(h * k)), small = resize({ data: d, w, h, n: 1 }, W, H), steps = m.q >= 70 ? 63 : 31;
-    const fine = Uint8Array.from(small.data, v => (v < 3 ? 0 : v > 252 ? 255 : Math.round(Math.round(v * steps / 255) * 255 / steps)));
-    const flat = { kind: 'flat', w: W, h: H, gray: true, predictor: true, bytes: pngFilter(fine, W, H, 1) };
-    if (hard < 0.5 * d.length) flat.alt = { kind: 'jpeg', w: W, h: H, gray: true, bytes: jpeg(small, Math.min(90, m.q + 12), { gray: true }) };
-    return flat;
-  }
+  const weigh = r => r.mask.bytes.length + r.bg.bytes.length + (r.fg.bytes ? r.fg.bytes.length : 0) + 900;
   async function shrink(m) {
-    const { im } = m;
-    if (im.type === 'inks') return fourInks(m);
-    if (im.type === 'fax' || im.type === 'bits') { let b = im.type === 'fax' ? fax(im) : im.bytes; if (im.one) b = b.map(v => v ^ 1); return { kind: 'bits', bytes: jbig2(b, im.w, im.h), w: im.w, h: im.h }; }
-    const two = im.type === 'raw' && im.n === 1 && !im.decode && im.bytes.every(v => v === 0 || v === 255);
-    if (two && (m.soft || m.lossless)) return { kind: 'bits', bytes: jbig2(im.bytes.map(v => (v ? 0 : 1)), im.w, im.h), w: im.w, h: im.h };
+    const { im } = m, two = im.type === 'raw' && im.n === 1 && im.bytes.every(v => v === 0 || v === 255);
+    if (im.type === 'bits' || (two && (m.soft || m.lossless))) return { kind: 'bits', bytes: jbig2(two ? im.bytes.map(v => (v ? 0 : 1)) : im.bytes, im.w, im.h), w: im.w, h: im.h };
     const same = () => { const b = im.type === 'jpeg' && repack(im.bytes); return b ? { kind: 'same', bytes: b } : null; };
     if (m.lossless && im.type === 'jpeg') return same();
     const flat = raw => {
       const p = m.soft ? null : paletteOf(raw);
       if (p) return Object.assign({ kind: 'flat', w: im.w, h: im.h, palette: p.pal }, packIndex(p.idx, im.w, im.h, p.pal.length / 3));
-      return m.predicted || m.few ? null : { kind: 'flat', w: im.w, h: im.h, gray: im.n === 1, predictor: true, bytes: pngFilter(raw.data, im.w * im.n, im.h, im.n) };
+      return m.predicted || m.few ? null : { kind: 'flat', w: im.w, h: im.h, gray: im.n === 1, predictor: true, bytes: pngFilter(im.bytes, im.w * im.n, im.h, im.n) };
     };
-    if (m.lossless) return m.few || im.decode ? null : flat({ data: im.bytes, w: im.w, h: im.h, n: im.n });
+    if (m.lossless) return m.few ? null : flat({ data: im.bytes, w: im.w, h: im.h, n: im.n });
     const src = await pixels(im);
     if (!src) return null;
-    if (m.soft) return feather(m, src);
-    let alpha = null, solid = false;
-    if (m.cover) {
-      alpha = await coverOf(m.cover, im.w, im.h); if (alpha === undefined) return m.matte ? null : shrink(Object.assign({}, m, { cover: null, layers: null }));
-      solid = alpha === null;
-      if (alpha && m.matte) for (let i = 0, p = 0, n = src.n, d = src.data; i < alpha.length; i++, p += n) { const a = alpha[i]; if (a && a < 255) for (let c = 0; c < Math.min(3, n); c++) { const o = (m.matte[c] ?? m.matte[0]) * 255; d[p + c] = clamp(Math.round(o + (d[p + c] - o) * 255 / a), 0, 255); } }
-      if (alpha) for (let i = 0, p = 0, n = src.n, d = src.data, c3 = Math.min(3, n); i < alpha.length; i++, p += n) if (!alpha[i]) for (let c = 0; c < c3; c++) d[p + c] = i ? d[p - n + c] : 255; // what nobody can see follows its neighbour
-    }
-    const plain = im.type === 'raw' && im.n >= 3 ? flat(src) : null, few = plain && plain.palette ? plain : null, gray = im.n === 1 || m.gray || (!m.space && colourless(src)), own = !!m.space && (im.n === 1 || !gray);
-    const done = r => { if (r.alt) Object.assign(r.alt, { own }); return Object.assign(r, { solid, own, clear: !!m.matte && !!alpha }); };
+    const plain = im.type === 'raw' && im.n >= 3 ? flat(src) : null, few = plain && plain.palette ? plain : null, gray = m.gray || colourless(src);
     let r = null;
-    if (m.layers && !alpha) {
-      const l = layers(src, m.dpi, Object.assign({ gray, space: own }, m.layers));
-      if (l) r = { kind: 'layers', w: l.w, h: l.h, parts: l.parts };
-      if (r && l.photo < 0.03) return done(few ? Object.assign(few, { alt: r }) : r);
+    if (m.layers) {
+      const l = layers(src, m.dpi, Object.assign({ gray }, m.layers));
+      if (l) r = { kind: 'layers', mask: l.mask, bg: l.bg, fg: l.fg };
+      if (r && l.photo < 0.03) return few ? Object.assign(few, { alt: r }) : r;
     }
-    const k = Math.min(1, m.photo / m.dpi), W = Math.max(8, Math.round(im.w * k)), H = Math.max(8, Math.round(im.h * k)), whole = k >= 0.97;
-    let j = { kind: 'jpeg', w: whole ? im.w : W, h: whole ? im.h : H, gray };
-    j.bytes = jpeg(whole && !alpha ? src : resize(src, j.w, j.h, alpha), quality(m), { gray });
-    if (whole && im.type === 'jpeg' && !im.decode && j.bytes.length > (m.dpi < 0.4 * m.photo ? 0.4 : 0.86) * im.bytes.length) j = (!m.matte && same()) || j;
+    const k = Math.min(1, m.photo / m.dpi), W = Math.max(8, Math.round(im.w * k)), H = Math.max(8, Math.round(im.h * k)), q = m.soft ? Math.min(90, m.q + 12) : m.q;
+    let j = { kind: 'jpeg', w: W, h: H, gray, bytes: jpeg(k < 0.97 ? resize(src, W, H) : src, q, { gray }) };
+    if (k >= 0.97) { j.w = im.w; j.h = im.h; if (im.type === 'jpeg' && j.bytes.length > 0.86 * im.bytes.length) j = same() || j; }
     if (r && j.kind === 'jpeg' && weigh(r) <= 1.15 * j.bytes.length) j = r;
-    if (few) return done(Object.assign(few, { alt: j }));
-    return done(plain && m.dpi < 0.6 * m.photo ? Object.assign(plain, { alt: j, lean: 0.25 }) : j); // few, large pixels: keep them as they are unless that is far heavier
+    if (few) return Object.assign(few, { alt: j });
+    if (m.soft && plain) return Object.assign(plain, { alt: j });
+    return j;
   }
   // ---------- สแกน ----------
   /* Corner network: DocCornerNet LEAN from scanic-ml 0.3.0 with scanic's WebAssembly engine (both MIT). It sees the picture at 224 x 224 and says
@@ -3172,8 +2592,8 @@ const PageImage = (() => {
     const dpi = side / 11.693, gray = c.n === 1;
     if (bits) out.r = { kind: 'bits', bytes: jbig2(bits, W, H), w: W, h: H };
     else {
-      const l = photo ? null : layers(c, dpi, { mask: Math.min(300, dpi), bg: 100, photo: 150, q: 66, pq: 76, smooth: 0.014, calm: 3, gray });
-      if (l) out.r = { kind: 'layers', w: l.w, h: l.h, parts: l.parts };
+      const l = photo ? null : layers(c, dpi, { mask: Math.min(300, dpi), bg: 100, photo: 150, q: 66, loose: 2.4, crisp: 1.6, gray });
+      if (l) out.r = { kind: 'layers', mask: l.mask, bg: l.bg, fg: l.fg };
       else { const k = Math.min(1, (photo ? 200 : 180) / dpi), w = Math.round(W * k), h = Math.round(H * k); out.r = { kind: 'jpeg', w, h, gray, bytes: jpeg(resize(c, w, h), photo ? 82 : 76, { gray }) }; }
     }
     return out;
@@ -6927,26 +6347,16 @@ scanRender();
 // ========== Compress ==========
 /* ระดับการบีบอัด
  * photo: ความละเอียดของรูป (จุดต่อนิ้ว)  q: คุณภาพ JPEG
- * layers: หน้าที่สแกนมาแยกเป็นหมึกคมทีละสีกับพื้นหลังเบา
- *   mask / bg / photo = ความละเอียดของตัวหนังสือ พื้นกระดาษ และภาพถ่ายในหน้า, q / pq = คุณภาพของพื้นและภาพถ่าย
- *   smooth = เกลาขอบตัวหนังสือแค่ไหน, calm = ล้างเม็ดจางๆ ของกระดาษแค่ไหน, even = พื้นเรียบยอมเพี้ยนได้กี่ระดับจึงใช้จุดน้อยลง
- *   off = จุดเล็กๆ ผิดจากต้นฉบับได้ไม่เกินสัดส่วนนี้ของความเข้มหมึก, care ต่ำกว่า 1 = เก็บรายละเอียดจางๆ มากขึ้น
- *   shade = สีไล่เฉดในโลโก้หรือลายเซ็นต่างกันเกินกี่ระดับจึงเก็บสีจริงไว้, tones = สีหมึกใกล้กันแค่ไหนจึงรวมเป็นสีเดียว */
+ * layers: หน้าที่สแกนมาแยกเป็นตัวหนังสือคมกับพื้นหลังเบา mask = ความละเอียดตัวหนังสือ, bg = พื้นกระดาษ, bq = คุณภาพพื้น */
 const COMPRESS_LEVELS = {
 lossless: { name: 'ไม่ลดคุณภาพ' },
-high: { name: 'คมชัดมาก', photo: 220, q: 86, layers: { mask: 400, most: 12e6, bg: 150, photo: 220, q: 80, pq: 84, smooth: 0.01, calm: 2, even: 3, off: 0.24, care: 0.75, shade: 9 } },
-recommended: { name: 'แนะนำ', photo: 150, q: 76, layers: { mask: 300, bg: 100, photo: 150, q: 62, pq: 72, smooth: 0.018, calm: 3, even: 5, off: 0.3 } },
-small: { name: 'ไฟล์เล็ก', photo: 120, q: 62, layers: { mask: 300, bg: 75, photo: 120, q: 50, pq: 58, smooth: 0.03, calm: 4, even: 6, off: 0.32, tones: 30, shade: 16 } },
-smallest: { name: 'เล็กที่สุด', photo: 96, q: 48, layers: { mask: 240, bg: 60, photo: 96, q: 38, pq: 44, smooth: 0.028, calm: 5, even: 8, off: 0.34, tones: 32, shade: 22 } },
-tiny: { name: 'เล็กที่สุด', photo: 72, q: 34, layers: { mask: 200, bg: 50, photo: 72, q: 28, pq: 32, smooth: 0.06, calm: 6, even: 10, off: 0.42, tones: 40, shade: 30 } }
+high: { name: 'คมชัดมาก', photo: 220, q: 86 },
+recommended: { name: 'แนะนำ', photo: 150, q: 76, layers: { mask: 300, bg: 100, photo: 150, q: 62 } },
+small: { name: 'ไฟล์เล็ก', photo: 120, q: 62, layers: { mask: 300, bg: 75, photo: 120, q: 50 } },
+smallest: { name: 'เล็กที่สุด', photo: 96, q: 48, layers: { mask: 240, bg: 60, photo: 96, q: 38 } },
+tiny: { name: 'เล็กที่สุด', photo: 72, q: 34, layers: { mask: 200, bg: 50, photo: 72, q: 28 } }
 };
 const COMPRESS_ORDER = ['lossless', 'high', 'recommended', 'small', 'smallest'];
-const compressLevelOf = level => (typeof level === 'string' ? COMPRESS_LEVELS[level] : level);
-// ค่าที่อยู่ระหว่างสองระดับ: t = 0 เท่ากับ a, 1 เท่ากับ b
-function compressBetween(a, b, t) {
-const mix = (p, q) => { const o = {}; for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) { const u = p[k], v = q[k]; if (u && typeof u === 'object') o[k] = mix(u, v); else if (typeof u === 'number' && typeof v === 'number') { const w = u + (v - u) * t; o[k] = Math.abs(w) >= 10 ? Math.round(w) : Math.round(w * 1e4) / 1e4; } else if ((t < 0.5 ? u : v) !== undefined) o[k] = t < 0.5 ? u : v; } return o; };
-return Object.assign(mix(COMPRESS_LEVELS[a], COMPRESS_LEVELS[b]), { key: `${a}-${b}-${t.toFixed(3)}` });
-}
 // iOS Safari silently renders canvases above 16,777,216 px blank, so stay under it.
 const COMPRESS_MAX_CANVAS_PIXELS = 16_000_000;
 
@@ -6975,7 +6385,7 @@ w.postMessage({ id: imagePool.next++, m: w.task.m }, w.task.move);
 imagePool.timer = setTimeout(() => { if (!imagePool.queue.length && imagePool.idle.length === imagePool.all.length) imagePool.all.splice(0).forEach(w => w.terminate()), imagePool.idle.length = 0; }, 45000);
 }
 // ส่งงานภาพให้ทำเบื้องหลัง ข้อมูลที่ไม่ใช่ของไฟล์ต้นฉบับจะถูกย้ายไปเลย ไม่ต้องคัดลอก
-function imageWork(m, move = m.im && ['raw', 'bits', 'rgba'].includes(m.im.type) ? [m.im.bytes.buffer] : []) {
+function imageWork(m, move = m.im && m.im.type !== 'jpeg' ? [m.im.bytes.buffer] : []) {
 if (imagePool.off) return new Promise(r => setTimeout(r, 0)).then(() => PageImage.work(m));
 return new Promise((ok, no) => { imagePool.queue.push({ m, move, ok, no }); imagePump(); });
 }
@@ -6999,10 +6409,8 @@ const ctx = doc.context, N = k => PDFName.of(k), sizes = new Map();
 let pageLong = 0;
 const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
 const isDelim = c => c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 0 || c === 40 || c === 41 || c === 60 || c === 62 || c === 91 || c === 93 || c === 123 || c === 125 || c === 47 || c === 37;
-const mixes = res => { const st = res && res.lookupMaybe(N('ExtGState'), PDFDict), seen = {}; return name => { if (name in seen) return seen[name]; const e = st && st.lookup(N(name)); if (!(e instanceof PDFDict)) return null; const v = k => e.lookup(N(k)), has = ['ca', 'BM', 'SMask'].some(k => e.has(N(k))), bm = v('BM'), sm = v('SMask'); return (seen[name] = has ? (v('ca') instanceof PDFNumber && v('ca').asNumber() < 0.999) || (bm && !/^\/(Normal|Compatible)$/.test(String(bm))) || sm instanceof PDFDict : null); }; };
-const walk = (s, res, ctm0, depth, visiting, mix0) => {
-let i = 0, ctm = ctm0, ops = [], mix = mix0;
-const mixOf = mixes(res);
+const walk = (s, res, ctm0, depth, visiting) => {
+let i = 0, ctm = ctm0, ops = [];
 const n = s.length, stack = [];
 const onDo = (name, m) => {
 const xo = res && res.lookupMaybe(N('XObject'), PDFDict);
@@ -7013,13 +6421,13 @@ if (!obj || !obj.dict) return;
 const sub = obj.dict.get(N('Subtype'));
 if (sub === N('Image')) {
 const w = Math.hypot(m[0], m[1]), h = Math.hypot(m[2], m[3]), prev = sizes.get(key);
-sizes.set(key, prev ? { w: Math.max(prev.w, w), h: Math.max(prev.h, h), mix: prev.mix || mix } : { w, h, mix });
+sizes.set(key, prev ? { w: Math.max(prev.w, w), h: Math.max(prev.h, h) } : { w, h });
 } else if (sub === N('Form') && depth < 8 && !visiting.has(key)) {
 const mat = obj.dict.lookupMaybe(N('Matrix'), PDFArray);
 const fm = mat && mat.size() === 6 ? mat.asArray().map(x => { const v = ctx.lookup(x); return v instanceof PDFNumber ? v.asNumber() : 0; }) : [1, 0, 0, 1, 0, 0];
 const fres = obj.dict.lookupMaybe(N('Resources'), PDFDict) || res;
 visiting.add(key);
-try { walk(compressBytesToLatin1(compressStreamBytes(obj)), fres, mul(fm, m), depth + 1, visiting, mix); } catch (_) {}
+try { walk(compressBytesToLatin1(compressStreamBytes(obj)), fres, mul(fm, m), depth + 1, visiting); } catch (_) {}
 visiting.delete(key);
 }
 };
@@ -7035,9 +6443,8 @@ if (c === 47) { let j = i + 1; while (j < n && !isDelim(s.charCodeAt(j))) j++; o
 let j = i; while (j < n && !isDelim(s.charCodeAt(j))) j++;
 const tok = s.slice(i, j); i = j > i ? j : i + 1;
 if (/^[+\-]?(\d+\.?\d*|\.\d+)$/.test(tok)) { ops.push(+tok); continue; }
-if (tok === 'q') stack.push([ctm, mix]);
-else if (tok === 'Q') { if (stack.length) [ctm, mix] = stack.pop(); }
-else if (tok === 'gs') { const nm = ops[ops.length - 1], v = nm && nm.name ? mixOf(nm.name) : null; if (v !== null) mix = v; }
+if (tok === 'q') stack.push(ctm);
+else if (tok === 'Q') { if (stack.length) ctm = stack.pop(); }
 else if (tok === 'cm') { const m = ops.slice(-6); if (m.length === 6 && m.every(x => typeof x === 'number')) ctm = mul(m, ctm); }
 else if (tok === 'Do') { const nm = ops[ops.length - 1]; if (nm && nm.name) onDo(nm.name, ctm); }
 else if (tok === 'BI') { const k = s.indexOf('ID', i), re = /\sEI(?=\s|$)/g; re.lastIndex = k < 0 ? n : k + 2; const mm = re.exec(s); i = mm ? mm.index + 3 : n; }
@@ -7048,24 +6455,11 @@ for (const page of doc.getPages()) {
 const { width, height } = page.getSize();
 pageLong = Math.max(pageLong, width, height);
 try {
-const c = page.node.Contents(), streams = c instanceof PDFArray ? c.asArray().map(r => ctx.lookup(r)) : c ? [c] : [];
+const c = page.node.Contents();
+if (!c) continue;
+const streams = c instanceof PDFArray ? c.asArray().map(r => ctx.lookup(r)) : [c];
 const text = streams.map(st => compressBytesToLatin1(compressStreamBytes(st))).join('\n');
-walk(text, page.node.Resources(), [1, 0, 0, 1, 0, 0], 0, new Set(), false);
-} catch (_) {}
-// รูปในตราประทับ ลายเซ็น และช่องฟอร์มที่วางทับหน้า
-try {
-const list = page.node.Annots(), nums = a => (a instanceof PDFArray ? a.asArray().map(v => { const n = ctx.lookup(v); return n instanceof PDFNumber ? n.asNumber() : 0; }) : null);
-for (let i = 0; list && i < list.size(); i++) {
-const a = list.lookup(i), ap = a instanceof PDFDict && a.lookup(N('AP')), n = ap instanceof PDFDict && ap.lookup(N('N')), rect = a instanceof PDFDict && nums(a.lookup(N('Rect')));
-if (!n || !rect || rect.length !== 4) continue;
-for (const st of n instanceof PDFRawStream ? [n] : n instanceof PDFDict ? n.entries().map(e => ctx.lookup(e[1])) : []) {
-if (!(st instanceof PDFRawStream)) continue;
-const b = nums(st.dict.lookup(N('BBox'))), m = nums(st.dict.lookup(N('Matrix'))) || [1, 0, 0, 1, 0, 0]; if (!b || b.length !== 4 || m.length !== 6) continue;
-const xs = [], ys = []; for (const x of [b[0], b[2]]) for (const y of [b[1], b[3]]) { xs.push(x * m[0] + y * m[2] + m[4]); ys.push(x * m[1] + y * m[3] + m[5]); }
-const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys); if (!(bw > 0 && bh > 0)) continue;
-walk(compressBytesToLatin1(compressStreamBytes(st)), st.dict.lookupMaybe(N('Resources'), PDFDict), mul(m, [Math.abs(rect[2] - rect[0]) / bw, 0, 0, Math.abs(rect[3] - rect[1]) / bh, 0, 0]), 1, new Set(), false);
-}
-}
+walk(text, page.node.Resources(), [1, 0, 0, 1, 0, 0], 0, new Set());
 } catch (_) {}
 }
 return { sizes, pageLong: pageLong || 842 };
@@ -7088,111 +6482,11 @@ return out;
 }
 
 
-// ---------- ของที่ติดมาในไฟล์โดยไม่มีผลกับหน้าตา ----------
-/* บีบ/คลายแบบ Flate ด้วยตัวที่มากับเบราว์เซอร์ ทำนอกหน้าหลักจึงไม่ค้าง เบราว์เซอร์เก่าใช้ของไลบรารีแทน */
-const pdfNative = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function' && typeof Response === 'function';
-const pdfPipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
-async function pdfDeflate(ctx, bytes) {
-if (pdfNative) try { return await pdfPipe(bytes, new CompressionStream('deflate')); } catch (_) {}
-return ctx.flateStream(bytes).contents;
-}
-async function pdfInflate(ctx, bytes) { // ข้อมูลที่เสียหรือขาด (ผลรวมตรวจสอบไม่ตรง) ถือว่าอ่านไม่ได้ ผู้เรียกต้องปล่อยของเดิมไว้
-if (pdfNative) try { return await pdfPipe(bytes, new DecompressionStream('deflate')); } catch (_) {}
-const d = ctx.obj({}); d.set(PDFLib.PDFName.of('Filter'), PDFLib.PDFName.of('FlateDecode'));
-const out = PDFLib.decodePDFRawStream(PDFLib.PDFRawStream.of(d, bytes)).decode();
-let a = 1, b = 0; for (let i = 0; i < out.length;) { const end = Math.min(out.length, i + 3800); for (; i < end; i++) { a += out[i]; b += a; } a %= 65521; b %= 65521; }
-for (let i = bytes.length - 4; i >= Math.max(0, bytes.length - 16); i--) if (bytes[i] === b >> 8 && bytes[i + 1] === (b & 255) && bytes[i + 2] === a >> 8 && bytes[i + 3] === (a & 255)) return out;
-throw new Error('flate');
-}
-// ทำทีละหลายชิ้นพร้อมกัน
-async function pdfEach(list, many, job) { let i = 0; await Promise.all(Array.from({ length: Math.min(many, list.length) }, async () => { while (i < list.length) await job(list[i++]); })); }
-
-// โปรแกรมบางตัวเขียนชื่อที่มีช่องว่างลงไปตรงๆ (/BaseFont /Arial Unicode MS) ไลบรารีอ่านไม่ออกทั้งวัตถุ ฟอนต์จึงหาย แก้ให้ถูกรูปแบบก่อนใช้
-function pdfRepair(doc) {
-const { PDFInvalidObject, PDFObjectParser } = PDFLib, ctx = doc.context;
-if (!PDFInvalidObject || !PDFObjectParser) return;
-for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
-if (!(obj instanceof PDFInvalidObject) || !obj.data || obj.data[0] !== 60 || obj.data[1] !== 60 || obj.data.length > 2e6) continue;
-const s = compressBytesToLatin1(obj.data);
-if (/>>\s*stream\r?\n/.test(s)) continue;
-const t = s.replace(/(\/[^\s\/<>\[\](){}%]+)((?:[ ]+(?!(?:true|false|null|R)\b)[A-Za-z][^\s\/<>\[\](){}%]*)+)(?=\s*(?:\/|>>|\]|$))/g, (_, a, b) => a + b.replace(/ +/g, '#20'));
-if (t === s) continue;
-try { ctx.assign(ref, PDFObjectParser.forBytes(Uint8Array.from(t, c => c.charCodeAt(0)), ctx).parseObject()); } catch (err) { console.warn('object', ref.toString(), err); }
-}
-}
-
-/* ตารางในฟอนต์ TrueType ที่ PDF ใช้จริง ที่เหลือ (การจัดวาง ข้อมูลสำหรับพิมพ์งาน ชื่อฟอนต์ ลายเซ็น) มีไว้ให้โปรแกรมพิมพ์เอกสาร
- * ไฟล์จาก Word และ Excel มีส่วนนี้ติดมาเกินครึ่งของฟอนต์ */
-const FONT_TABLES = new Set(['cmap', 'cvt ', 'fpgm', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'prep', 'post', 'OS/2', 'vhea', 'vmtx']);
-function fontTables(b) {
-const v = new DataView(b.buffer, b.byteOffset, b.byteLength), kind = b.length > 12 ? v.getUint32(0) : 0, n = b.length > 12 ? v.getUint16(4) : 0, out = new Map();
-if ((kind !== 0x00010000 && kind !== 0x74727565) || !n || n > 80 || b.length < 12 + n * 16) return null;
-for (let i = 0, p = 12; i < n; i++, p += 16) {
-const tag = String.fromCharCode(b[p], b[p + 1], b[p + 2], b[p + 3]), at = v.getUint32(p + 8), len = v.getUint32(p + 12);
-if (!FONT_TABLES.has(tag)) continue;
-if (at + len > b.length || out.has(tag)) return null;
-out.set(tag, b.subarray(at, at + len));
-}
-return ['glyf', 'loca', 'head', 'hhea', 'hmtx', 'maxp'].every(t => out.has(t)) ? out : null;
-}
-// ฟอนต์ที่เหลือรูปตัวอักษรไม่กี่ตัวแต่ยังมีความกว้างของทุกตัวติดมา: ล้างของตัวที่ว่าง (PDF ใช้ความกว้างที่จดไว้ในไฟล์เอง)
-function fontTrim(t) {
-const v = b => new DataView(b.buffer, b.byteOffset, b.byteLength), n = v(t.get('maxp')).getUint16(4), long = v(t.get('hhea')).getUint16(34), big = v(t.get('head')).getUint16(50), loca = v(t.get('loca')), at = i => (big ? loca.getUint32(i * 4) : loca.getUint16(i * 2) * 2);
-if (n < 200 || t.get('loca').length < (n + 1) * (big ? 4 : 2) || t.get('hmtx').length < long * 4 + (n - long) * 2) return;
-let blank = 0; for (let i = 0; i < n; i++) if (at(i) === at(i + 1)) blank++;
-if (blank < 0.6 * n) return;
-const h = t.get('hmtx').slice(); for (let i = 4; i < n; i++) if (at(i) === at(i + 1)) { if (i < long - 1) h.fill(0, i * 4, i * 4 + 4); else if (i >= long) h.fill(0, long * 4 + (i - long) * 2, long * 4 + (i - long) * 2 + 2); }
-t.set('hmtx', h);
-}
-function fontBuild(tables) {
-const list = [...tables].sort((a, b) => (a[0] < b[0] ? -1 : 1)), n = list.length, head = 12 + n * 16;
-const out = new Uint8Array(head + list.reduce((s, t) => s + (t[1].length + 3 & ~3), 0)), v = new DataView(out.buffer), p2 = 1 << (31 - Math.clz32(n));
-v.setUint32(0, 0x00010000); v.setUint16(4, n); v.setUint16(6, p2 * 16); v.setUint16(8, 31 - Math.clz32(n)); v.setUint16(10, (n - p2) * 16);
-const sum = (from, len) => { let s = 0; for (let i = from; i < from + len; i += 4) s = (s + v.getUint32(i)) >>> 0; return s; };
-let at = head, headAt = 0;
-list.forEach(([tag, d], i) => {
-const p = 12 + i * 16, size = d.length + 3 & ~3;
-out.set(d, at); if (tag === 'head' && d.length >= 12) { headAt = at; v.setUint32(at + 8, 0); }
-for (let k = 0; k < 4; k++) out[p + k] = tag.charCodeAt(k);
-v.setUint32(p + 4, sum(at, size)); v.setUint32(p + 8, at); v.setUint32(p + 12, d.length); at += size;
-});
-if (headAt) v.setUint32(headAt + 8, (0xB1B0AFBA - sum(0, out.length)) >>> 0);
-return out;
-}
-async function pdfSlimFonts(doc) {
-const { PDFName, PDFDict, PDFArray, PDFRef, PDFRawStream, PDFNumber } = PDFLib, N = k => PDFName.of(k), ctx = doc.context, files = new Map(), simple = new Set(), typed = new Set();
-// ฟอนต์ของช่องฟอร์มใช้พิมพ์ข้อความใหม่ได้ ต้องอยู่ครบ
-const form = doc.catalog.lookup(N('AcroForm')), dr = form instanceof PDFDict && form.lookup(N('DR')), own = dr instanceof PDFDict && dr.lookup(N('Font'));
-if (own instanceof PDFDict) own.entries().forEach(([, r]) => { const f = ctx.lookup(r), kids = f instanceof PDFDict && f.lookup(N('DescendantFonts')); [f, ...(kids instanceof PDFArray ? kids.asArray().map(k => ctx.lookup(k)) : [])].forEach(x => { const fd = x instanceof PDFDict && x.lookup(N('FontDescriptor')), ff = fd instanceof PDFDict && fd.get(N('FontFile2')); if (ff instanceof PDFRef) typed.add(ff.toString()); }); });
-for (const [, d] of ctx.enumerateIndirectObjects()) {
-if (!(d instanceof PDFDict)) continue;
-const f = d.get(N('FontFile2')); if (f instanceof PDFRef) files.set(f.toString(), f);
-const fd = d.get(N('FontDescriptor')); if (fd && d.get(N('Subtype')) !== N('CIDFontType2')) { const x = ctx.lookup(fd), ff = x instanceof PDFDict && x.get(N('FontFile2')); if (ff instanceof PDFRef) simple.add(ff.toString()); }
-}
-await pdfEach([...files.values()], 4, async ref => {
-const obj = ctx.lookup(ref); if (!(obj instanceof PDFRawStream) || typed.has(ref.toString())) return;
-const fs = compressFilters(obj.dict), parms = obj.dict.has(N('DecodeParms'));
-if (fs.length > 1 || parms || (fs.length && fs[0] !== 'FlateDecode')) return;
-try {
-const b = fs.length ? await pdfInflate(ctx, obj.contents) : obj.contents, t = fontTables(b);
-if (!t) return;
-// ฟอนต์ที่อ้างด้วยหมายเลขรูปตัวอักษรไม่ต้องมีรายชื่อรูปตัวอักษร
-const post = t.get('post'); if (post && post.length > 32 && !simple.has(ref.toString())) { const p = post.slice(0, 32); p[0] = 0; p[1] = 3; p[2] = p[3] = 0; t.set('post', p); }
-fontTrim(t);
-const next = fontBuild(t), z = await pdfDeflate(ctx, next);
-if (z.length > obj.contents.length * 0.98) return;
-const d = obj.dict.clone(ctx); d.delete(N('Length')); d.set(N('Filter'), N('FlateDecode')); d.set(N('Length1'), PDFNumber.of(next.length));
-ctx.assign(ref, PDFRawStream.of(d, z));
-} catch (err) { console.warn('font', ref.toString(), err); }
-});
-}
-
 // ---------- ทำความสะอาดโครงสร้างไฟล์: ไม่แตะเนื้อหาที่มองเห็น ----------
 const PDF_LOCKED = 'ไฟล์นี้ถูกล็อกไม่ให้แก้ไข ต้องปลดล็อกจากโปรแกรมที่สร้างไฟล์ก่อน';
 async function pdfLoad(bytes, options) {
 const doc = await PDFLib.PDFDocument.load(bytes, Object.assign({ ignoreEncryption: true }, options));
 if (doc.isEncrypted) throw new Error(PDF_LOCKED);
-pdfRepair(doc);
 return doc;
 }
 /* คัดลอกหน้าไปไฟล์ใหม่ ใช้แทน copyPages ของ pdf-lib ซึ่งคัดลอกทุกอย่างที่หน้าอ้างถึง ผลคือ
@@ -7265,14 +6559,8 @@ return pages;
 }
 // ลบของที่ไม่มีใครอ้างถึง (ค้างจากการแก้ไขครั้งก่อน) และข้อมูลส่วนตัวของโปรแกรมที่สร้างไฟล์
 function pdfTidy(doc) {
-const { PDFName, PDFDict, PDFArray, PDFRef, PDFStream, PDFRawStream, PDFInvalidObject } = PDFLib, N = k => PDFName.of(k), ctx = doc.context, drop = [N('PieceInfo'), N('Thumb')], META = N('Metadata');
-for (const [, obj] of ctx.enumerateIndirectObjects()) { const d = obj instanceof PDFDict ? obj : obj instanceof PDFStream ? obj.dict : null; if (!d) continue; drop.forEach(k => { if (d.has(k)) d.delete(k); }); if (d !== doc.catalog && d.has(META)) d.delete(META); }
-// ข้อมูลประกอบของเอกสาร (ชื่อเรื่อง ผู้เขียน) คงไว้ ตัดที่ว่างสำรอง รูปย่อ และประวัติการแก้ไข ซึ่งบางไฟล์ใหญ่เป็นเมกะไบต์
-const meta = doc.catalog.lookup(META), metaRef = doc.catalog.get(META);
-if (meta instanceof PDFRawStream && metaRef instanceof PDFRef && !meta.dict.has(N('Filter')) && meta.contents[0] < 0xFE && meta.contents[0]) {
-const s = compressBytesToLatin1(meta.contents), t = s.replace(/<(xmp:Thumbnails|xap:Thumbnails|xmpMM:History|xmpMM:Ingredients|xmpMM:Pantry|photoshop:DocumentAncestors)\b(?:[^>]*[^\/>])?>[\s\S]*?<\/\1>/g, '').replace(/\s{40,}(?=<\?xpacket end)/, '\n');
-if (t.length < s.length - 200) { const d = meta.dict.clone(ctx); d.delete(N('Length')); ctx.assign(metaRef, PDFRawStream.of(d, Uint8Array.from(t, c => c.charCodeAt(0)))); }
-}
+const { PDFName, PDFDict, PDFArray, PDFRef, PDFStream } = PDFLib, N = k => PDFName.of(k), ctx = doc.context, drop = [N('PieceInfo'), N('Thumb')];
+for (const [, obj] of ctx.enumerateIndirectObjects()) { const d = obj instanceof PDFDict ? obj : obj instanceof PDFStream ? obj.dict : null; if (d) drop.forEach(k => { if (d.has(k)) d.delete(k); }); }
 const seen = new Set(), stack = [ctx.trailerInfo.Root, ctx.trailerInfo.Info].filter(Boolean);
 while (stack.length) {
 const o = stack.pop();
@@ -7280,139 +6568,86 @@ if (o instanceof PDFRef) { const k = o.toString(); if (seen.has(k)) continue; se
 else if (o instanceof PDFDict) o.entries().forEach(e => stack.push(e[1]));
 else if (o instanceof PDFArray) stack.push(...o.asArray());
 else if (o instanceof PDFStream) o.dict.entries().forEach(e => stack.push(e[1]));
-else if (PDFInvalidObject && o instanceof PDFInvalidObject) for (const m of compressBytesToLatin1(o.data).matchAll(/(\d+)\s+(\d+)\s+R\b/g)) stack.push(PDFRef.of(+m[1], +m[2])); // อ่านไม่ออกแต่ยังชี้ถึงของอื่นอยู่
 }
 for (const [ref] of ctx.enumerateIndirectObjects()) if (!seen.has(ref.toString())) ctx.delete(ref);
 }
 const compressFilters = (d) => { const f = d.lookup(PDFLib.PDFName.of('Filter')); return (f instanceof PDFLib.PDFArray ? f.asArray().map(x => d.context.lookup(x)) : f ? [f] : []).map(x => x.toString().slice(1)); };
-// ค่าประกอบของตัวเข้ารหัส: null เมื่อไม่มีหรือว่าง
-function compressParms(d) { const { PDFName, PDFArray, PDFDict } = PDFLib, p = d.lookup(PDFName.of('DecodeParms')) || d.lookup(PDFName.of('DP')); if (p instanceof PDFArray) { const has = p.asArray().map(x => d.context.lookup(x)).filter(x => x instanceof PDFDict); return has.length ? (p.size() === 1 ? has[0] : p) : null; } return p instanceof PDFDict ? p : null; }
-// สตรีมที่ยังไม่บีบ บีบมาหลวมๆ หรือเข้ารหัสแบบเก่า (ASCII85, LZW, RunLength) เปลี่ยนเป็น Flate ที่กระชับ
-async function pdfPackStreams(doc) {
-const { PDFName, PDFRawStream } = PDFLib, N = k => PDFName.of(k), ctx = doc.context, plain = new Set(['ASCII85Decode', 'A85', 'ASCIIHexDecode', 'AHx', 'LZWDecode', 'LZW', 'RunLengthDecode', 'RL', 'FlateDecode', 'Fl']), list = [];
-for (const [ref, obj] of ctx.enumerateIndirectObjects()) if (obj instanceof PDFRawStream && obj.dict.get(N('Type')) !== N('Metadata') && !obj.dict.has(N('F'))) list.push([ref, obj]);
-await pdfEach(list, 6, async ([ref, obj]) => {
-const fs = compressFilters(obj.dict), parms = compressParms(obj.dict);
-if (fs.length === 1 && /^(DCT|JPX|CCITT|JBIG2|CCF)/.test(fs[0])) return;
+// สตรีมที่ยังไม่บีบ หรือเข้ารหัสแบบเก่า (ASCII85, LZW, RunLength) เปลี่ยนเป็น Flate
+function pdfPackStreams(doc) {
+const { PDFName, PDFRawStream } = PDFLib, N = k => PDFName.of(k), ctx = doc.context, plain = new Set(['ASCII85Decode', 'A85', 'ASCIIHexDecode', 'AHx', 'LZWDecode', 'LZW', 'RunLengthDecode', 'RL', 'FlateDecode', 'Fl']);
+for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+if (!(obj instanceof PDFRawStream) || obj.dict.get(N('Type')) === N('Metadata') || obj.dict.has(N('F'))) continue;
+const fs = compressFilters(obj.dict);
+if (fs.length === 1 && /^(Flate|Fl|DCT|JPX|CCITT|JBIG2)/.test(fs[0])) continue;
+if (obj.dict.has(N('DecodeParms')) || obj.dict.has(N('DP'))) continue;
 try {
-const nd = obj.dict.clone(ctx); nd.delete(N('Length'));
-if (fs.length === 1 && /^(FlateDecode|Fl)$/.test(fs[0])) {
-if (!pdfNative || obj.contents.length < 1024 || obj.dict.get(N('Subtype')) === N('Image')) return;
-const z = await pdfDeflate(ctx, await pdfInflate(ctx, obj.contents));
-if (z.length < obj.contents.length * 0.97) ctx.assign(ref, PDFRawStream.of(nd, z));
-return;
-}
-if (parms) return;
 let bytes = obj.contents, k = 0;
+if (fs.length) {
 while (k < fs.length && plain.has(fs[k])) k++;
-if (fs.length && !k) return;
-if (k) { const d = ctx.obj({}); d.set(N('Filter'), k === 1 ? N(fs[0]) : ctx.obj(fs.slice(0, k).map(f => N(f)))); bytes = PDFLib.decodePDFRawStream(PDFRawStream.of(d, bytes)).decode(); }
-const rest = fs.slice(k); ['Filter', 'DecodeParms', 'DP'].forEach(key => nd.delete(N(key)));
-if (rest.length) nd.set(N('Filter'), rest.length === 1 ? N(rest[0]) : ctx.obj(rest.map(f => N(f)))); // ชั้นนอกของรูป JPEG เอาออก รูปจึงลดต่อได้
-else { bytes = await pdfDeflate(ctx, bytes); nd.set(N('Filter'), N('FlateDecode')); if (bytes.length >= obj.contents.length) return; }
-ctx.assign(ref, PDFRawStream.of(nd, bytes));
+if (!k) continue;
+const d = ctx.obj({}); d.set(N('Filter'), k === 1 ? N(fs[0]) : ctx.obj(fs.slice(0, k).map(f => N(f))));
+bytes = PDFLib.decodePDFRawStream(PDFRawStream.of(d, bytes)).decode();
+}
+const rest = fs.slice(k), nd = obj.dict.clone(ctx); nd.delete(N('Filter')); nd.delete(N('Length'));
+let next;
+if (rest.length) { nd.set(N('Filter'), rest.length === 1 ? N(rest[0]) : ctx.obj(rest.map(f => N(f)))); next = PDFRawStream.of(nd, bytes); }
+else { const z = ctx.flateStream(bytes); if (z.contents.length >= obj.contents.length) continue; nd.set(N('Filter'), N('FlateDecode')); next = PDFRawStream.of(nd, z.contents); }
+if (next.contents.length < obj.contents.length) ctx.assign(ref, next);
 } catch (err) { console.warn('stream', ref.toString(), err); }
-});
+}
 }
 
 // ---------- รูปในไฟล์ ----------
 const pdfNum = v => (v instanceof PDFLib.PDFNumber ? v.asNumber() : 0);
-/* โปรไฟล์สีที่ให้ผลเหมือนสีมาตรฐานของจอ (sRGB) ไม่ต้องเก็บไว้ ส่วนโปรไฟล์อื่น (Adobe RGB สแกนเนอร์ เครื่องพิมพ์)
- * ต้องติดไปกับรูป ไม่อย่างนั้นสีเพี้ยน */
-const plainProfiles = new WeakMap();
-function compressPlainProfile(icc, n) {
-if (plainProfiles.has(icc)) return plainProfiles.get(icc);
-let ok = false;
-try {
-const b = compressStreamBytes(icc), v = new DataView(b.buffer, b.byteOffset, b.byteLength), tags = new Map(), fix = p => v.getInt32(p) / 65536, word = p => String.fromCharCode(b[p], b[p + 1], b[p + 2], b[p + 3]);
-for (let i = 0, p = 132; i < Math.min(100, v.getUint32(128)); i++, p += 12) tags.set(word(p), v.getUint32(p + 4));
-const curve = tag => {
-const p = tags.get(tag), kind = word(p), m = v.getUint32(p + 8);
-if (kind === 'curv') { if (!m) return x => x; if (m === 1) return x => Math.pow(x, v.getUint16(p + 12) / 256); return x => { const q = x * (m - 1), i = Math.min(m - 2, Math.floor(q)), f = q - i; return (v.getUint16(p + 12 + i * 2) * (1 - f) + v.getUint16(p + 14 + i * 2) * f) / 65535; }; }
-const t = v.getUint16(p + 8), [g, a = 1, o = 0, c = 0, d = t ? -o / a : 0, e = 0, f = 0] = Array.from({ length: [1, 3, 4, 5, 7][t] }, (_, i) => fix(p + 12 + i * 4));
-return t === 0 ? x => Math.pow(x, g) : t < 3 ? x => (x >= -o / a ? Math.pow(a * x + o, g) : 0) + (t === 2 ? c : 0) : x => (x >= d ? Math.pow(a * x + o, g) + e : c * x + f);
-};
-const screen = y => (y <= 0.0031308 ? y * 12.92 : 1.055 * Math.pow(y, 1 / 2.4) - 0.055), even = tag => { const c = curve(tag); return [0.06, 0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1].every(x => Math.abs(screen(c(x)) - x) < 0.012); };
-const want = { rXYZ: [0.4361, 0.2225, 0.0139], gXYZ: [0.3851, 0.7169, 0.0971], bXYZ: [0.1431, 0.0606, 0.7141] };
-if (word(36) === 'acsp' && !tags.has('A2B0')) ok = n === 1 ? word(16) === 'GRAY' && even('kTRC') : word(16) === 'RGB ' && ['rTRC', 'gTRC', 'bTRC'].every(even) && Object.keys(want).every(k => want[k].every((w, i) => Math.abs(fix(tags.get(k) + 8 + i * 4) - w) < 0.006));
-} catch (_) {}
-plainProfiles.set(icc, ok);
-return ok;
-}
-// จำนวนช่องสี จานสี และระบบสีที่ต้องติดไปกับรูปใหม่ (space ว่าง = สีมาตรฐานของจอ)
-function compressColorSpace(d, cs, own = cs) {
+function compressColorSpace(d, cs) { // จำนวนช่องสี หรือจานสี
 const { PDFName, PDFArray, PDFString, PDFHexString, PDFStream } = PDFLib, N = k => PDFName.of(k);
 if (cs === N('DeviceRGB') || cs === N('CalRGB') || cs === N('RGB')) return { n: 3 };
 if (cs === N('DeviceGray') || cs === N('CalGray') || cs === N('G')) return { n: 1 };
-if (cs === N('DeviceCMYK') || cs === N('CMYK')) return { n: 4, space: N('DeviceCMYK') };
-if (!(cs instanceof PDFArray) || !cs.size()) return null;
-if (cs.size() === 1) return compressColorSpace(d, d.context.lookup(cs.get(0)));
+if (!(cs instanceof PDFArray) || cs.size() < 2) return null;
 const kind = d.context.lookup(cs.get(0));
-if (kind === N('ICCBased')) { const icc = d.context.lookup(cs.get(1)), n = icc && icc.dict ? pdfNum(icc.dict.lookup(N('N'))) : 0; return n === 4 ? { n, space: own } : n === 1 || n === 3 ? { n, space: compressPlainProfile(icc, n) ? null : own } : null; }
-if (kind === N('CalRGB')) return { n: 3, space: own };
-if (kind === N('CalGray')) return { n: 1, space: own };
-if ((kind === N('Indexed') || kind === N('I')) && cs.size() === 4) {
-const base = compressColorSpace(d, d.context.lookup(cs.get(1)), cs.get(1)), t = d.context.lookup(cs.get(3));
-if (!base || base.table || base.n > 3) return null;
+if (kind === N('ICCBased')) { const icc = d.context.lookup(cs.get(1)), n = icc && icc.dict ? pdfNum(icc.dict.lookup(N('N'))) : 0; return n === 1 || n === 3 ? { n } : null; }
+if (kind === N('CalRGB')) return { n: 3 };
+if (kind === N('CalGray')) return { n: 1 };
+if (kind === N('Indexed') && cs.size() === 4) {
+const base = compressColorSpace(d, d.context.lookup(cs.get(1))), t = d.context.lookup(cs.get(3));
+if (!base || !base.n) return null;
 const table = t instanceof PDFStream ? compressStreamBytes(t) : t instanceof PDFHexString || t instanceof PDFString ? t.asBytes() : null;
-return table ? { n: 1, table, base: base.n, space: base.space } : null;
+return table ? { n: 1, table, base: base.n } : null;
 }
 return null;
 }
 // อ่านรูปออกจาก PDF: คืนงานที่ส่งให้ตัวทำภาพได้ หรือ null เมื่อเป็นชนิดที่ไม่ควรแตะ
 function compressReadImage(stream) {
-const { PDFName, PDFBool, PDFArray, PDFStream } = PDFLib, N = k => PDFName.of(k), d = stream.dict, g = k => d.lookup(N(k)), touch = matchMedia('(pointer: coarse)').matches;
-const w = pdfNum(g('Width')), h = pdfNum(g('Height')), stencil = g('ImageMask') === PDFBool.True, bpc = stencil ? 1 : pdfNum(g('BitsPerComponent')) || (compressFilters(d)[0] === 'CCITTFaxDecode' ? 1 : 8), fs = compressFilters(d), parms = compressParms(d), num = k => pdfNum(parms && parms.lookup ? parms.lookup(N(k)) : 0);
-const cs = stencil || (!g('ColorSpace') && bpc === 1) ? { n: 1 } : compressColorSpace(d, g('ColorSpace'), d.get(N('ColorSpace'))), mask = g('Mask');
-if (w * h < 48 * 48 || !cs || fs.length !== 1 || (parms instanceof PDFArray) || mask instanceof PDFArray || w * h > (bpc === 1 ? (touch ? 40e6 : 110e6) : 60e6)) return null;
-const cover = g('SMask') instanceof PDFStream ? g('SMask') : mask instanceof PDFStream ? mask : null, dec = g('Decode');
-let decode = dec instanceof PDFArray ? dec.asArray().map(v => pdfNum(d.context.lookup(v))) : null;
-if (decode && (decode.length !== cs.n * 2 || cs.table)) { if (cs.table && decode[0] === 0 && decode[1] === (1 << bpc) - 1) decode = null; else return null; }
-if (decode && decode.every((v, i) => v === (i & 1))) decode = null;
-const im = { w, h, n: cs.n, space: cs.space || null, cover, stencil, decode };
-if (bpc === 1 && cs.n === 1) { // ขาวดำล้วน ในงาน one = 1 เมื่อต้องกลับขาวเป็นดำ
-let one = 0;
-if (decode) { if (decode[0] === 1 && decode[1] === 0) one = 1; else return null; }
-if (cs.table) { const t = cs.table, k = cs.base, all = (o, v) => { for (let i = 0; i < k; i++) if (t[o + i] !== v) return false; return true; }; if (cs.space || !((all(0, 0) && all(k, 255)) || (all(0, 255) && all(k, 0)))) { if (fs[0] !== 'FlateDecode') return null; one = -1; } else if (all(0, 255)) one = 1; }
-if (one >= 0) {
-im.decode = null; im.n = 1;
-if (fs[0] === 'CCITTFaxDecode' || fs[0] === 'CCF') {
-if ((num('Columns') || 1728) !== w) return null;
-return Object.assign(im, { type: 'fax', bytes: stream.contents, k: num('K'), align: parms ? parms.lookup(N('EncodedByteAlign')) === PDFBool.True : false, one: one ^ (parms && parms.lookup(N('BlackIs1')) === PDFBool.True ? 1 : 0) });
-}
-if (fs[0] !== 'FlateDecode' || (parms && num('Predictor') > 1)) return null;
-const raw = PDFLib.decodePDFRawStream(stream).decode(), row = Math.ceil(w / 8), bits = new Uint8Array(w * h);
-if (raw.length < row * h) return null;
-for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) bits[y * w + x] = raw[y * row + (x >> 3)] >> (7 - (x & 7)) & 1 ^ 1;
-return Object.assign(im, { type: 'bits', bytes: bits, one });
-}
-}
-if (stencil) return null;
-if (fs[0] === 'DCTDecode' || fs[0] === 'DCT') return parms || cs.table || bpc !== 8 ? null : Object.assign(im, { type: cs.n === 4 ? 'inks' : 'jpeg', bytes: stream.contents });
-if (fs[0] !== 'FlateDecode' || (cs.n === 4 && bpc !== 8)) return null;
+const { PDFName, PDFBool } = PDFLib, N = k => PDFName.of(k), d = stream.dict, g = k => d.lookup(N(k));
+if (g('ImageMask') === PDFBool.True || d.has(N('Decode'))) return null;
+const w = pdfNum(g('Width')), h = pdfNum(g('Height')), bpc = pdfNum(g('BitsPerComponent')) || 8, fs = compressFilters(d), cs = compressColorSpace(d, g('ColorSpace'));
+if (w * h < 48 * 48 || w * h > 60e6 || !cs) return null;
+const cut = d.has(N('Mask')), alpha = d.has(N('SMask'));
+if (fs.length === 1 && fs[0] === 'DCTDecode' && !d.has(N('DecodeParms')) && !cs.table) return cut ? null : { type: 'jpeg', bytes: stream.contents, w, h, n: cs.n, alpha };
+if (fs.length !== 1 || fs[0] !== 'FlateDecode' || cut) return null;
 let raw = PDFLib.decodePDFRawStream(stream).decode();
-const pred = num('Predictor') || 1, row = Math.ceil(w * cs.n * bpc / 8);
-if (pred >= 10) raw = compressPngUnpredict(raw, row, Math.max(1, cs.n * bpc >> 3)); else if (pred === 2 && bpc === 8) { raw = raw.slice(); for (let y = 0; y < h; y++) for (let x = cs.n, o = y * row; x < row; x++) raw[o + x] += raw[o + x - cs.n]; } else if (pred !== 1) return null;
+const parms = g('DecodeParms'), pred = parms && parms.lookup ? pdfNum(parms.lookup(N('Predictor'))) || 1 : 1, row = Math.ceil(w * cs.n * bpc / 8);
+if (pred >= 10) raw = compressPngUnpredict(raw, row, Math.max(1, cs.n * bpc >> 3)); else if (pred !== 1) return null;
 if (raw.length < row * h) return null;
-im.predicted = pred >= 10;
-if (bpc === 8 && !cs.table) return Object.assign(im, { type: cs.n === 4 ? 'inks' : 'raw', plain: true, bytes: raw.length === row * h ? raw : raw.slice(0, row * h) });
+if (bpc === 8 && !cs.table) return { type: 'raw', bytes: raw.length === row * h ? raw : raw.slice(0, row * h), w, h, n: cs.n, alpha, predicted: pred >= 10 };
 if (![1, 2, 4, 8, 16].includes(bpc) || (bpc < 8 && cs.n !== 1)) return null;
+if (bpc === 1 && !cs.table) { const bits = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) bits[y * w + x] = raw[y * row + (x >> 3)] >> (7 - (x & 7)) & 1 ^ 1; return { type: 'bits', bytes: bits, w, h, n: 1, alpha }; }
 const n = cs.table ? cs.base : cs.n, out = new Uint8Array(w * h * n), max = (1 << bpc) - 1;
 for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < cs.n; c++) {
 const i = x * cs.n + c, v = bpc === 16 ? raw[y * row + i * 2] : bpc === 8 ? raw[y * row + i] : raw[y * row + (i * bpc >> 3)] >> (8 - bpc - (i * bpc & 7)) & max, o = (y * w + x) * n;
 if (cs.table) for (let q = 0; q < n; q++) out[o + q] = cs.table[v * n + q] || 0; else out[o + c] = bpc < 8 ? Math.round(v * 255 / max) : v;
 }
-return Object.assign(im, { type: 'raw', bytes: out, n, predicted: false, few: !!cs.table, deep: bpc === 16 });
+return { type: 'raw', bytes: out, w, h, n, alpha, few: !!cs.table };
 }
 // ผลจากตัวทำภาพ -> วัตถุใน PDF (รูปเดียว หรือฟอร์มที่ซ้อนสองชั้น)
 function compressXObject(ctx, r, extra, from) {
 const { PDFName, PDFNumber, PDFRawStream, PDFHexString, PDFBool } = PDFLib, N = k => PDFName.of(k);
 const image = (o, bytes) => { const d = ctx.obj({ Type: 'XObject', Subtype: 'Image' }); for (const k in o) d.set(N(k), typeof o[k] === 'number' ? PDFNumber.of(o[k]) : typeof o[k] === 'string' ? N(o[k]) : o[k]); return PDFRawStream.of(d, bytes); };
-const jpg = (p, more) => image(Object.assign({ Width: p.w, Height: p.h, ColorSpace: r.space || (p.gray ? 'DeviceGray' : 'DeviceRGB'), BitsPerComponent: 8, Filter: 'DCTDecode' }, more), p.bytes);
+const jpg = (p, more) => image(Object.assign({ Width: p.w, Height: p.h, ColorSpace: p.gray ? 'DeviceGray' : 'DeviceRGB', BitsPerComponent: 8, Filter: 'DCTDecode' }, more), p.bytes);
 let out;
-if (r.kind === 'same') { const d = from.dict.clone(ctx); d.delete(N('Length')); if (r.solid) { d.delete(N('SMask')); d.delete(N('Mask')); } return PDFRawStream.of(d, r.bytes); } // ข้อมูลภาพเดิมทุกจุด แค่เข้ารหัสให้กระชับ
-if (r.kind === 'jpeg') out = jpg(r, r.inks && from.dict.has(N('Decode')) ? { Decode: from.dict.get(N('Decode')) } : null);
-else if (r.kind === 'bits') out = image(Object.assign({ Width: r.w, Height: r.h, BitsPerComponent: 1, Filter: 'JBIG2Decode' }, r.stencil ? { ImageMask: PDFBool.True } : { ColorSpace: 'DeviceGray' }), r.bytes);
+if (r.kind === 'same') { const d = from.dict.clone(ctx); d.delete(N('Length')); return PDFRawStream.of(d, r.bytes); } // ข้อมูลภาพเดิมทุกจุด แค่เข้ารหัสให้กระชับ
+if (r.kind === 'jpeg') out = jpg(r);
+else if (r.kind === 'bits') out = image({ Width: r.w, Height: r.h, ColorSpace: 'DeviceGray', BitsPerComponent: 1, Filter: 'JBIG2Decode' }, r.bytes);
 else if (r.kind === 'flat') {
 const z = ctx.flateStream(r.bytes), o = { Width: r.w, Height: r.h, BitsPerComponent: r.bpc || 8, Filter: 'FlateDecode' };
 if (r.palette) o.ColorSpace = ctx.obj([N('Indexed'), r.space || N('DeviceRGB'), PDFNumber.of(r.palette.length / 3 - 1), PDFHexString.of(Array.from(r.palette, v => v.toString(16).padStart(2, '0')).join(''))]);
@@ -7421,110 +6656,67 @@ if (r.predictor) o.DecodeParms = ctx.obj({ Predictor: 15, Colors: r.palette || r
 // สีน้อย (ภาพหน้าจอ ลายเส้น) เก็บแบบไม่เสียรายละเอียดถ้าไม่ใหญ่กว่า JPEG มากนัก
 if (r.alt && compressWeight(r.alt) < (r.lean || 0.3) * z.contents.length) return compressXObject(ctx, r.alt, extra, from);
 out = image(o, z.contents);
-} else { // layers: พื้นหลัง ภาพถ่าย แล้วทับด้วยหมึกทีละสี
-const x = ctx.obj({}), num = v => String(Math.round(v * 1e6) / 1e6), ink = v => { const [a, b, d] = v.map(v => String(Math.round(v / 0.255) / 1000)); return r.space ? (from && r.one ? `${a} sc` : `${a} ${b} ${d} sc`) : a === b && b === d ? `${a} g` : `${a} ${b} ${d} rg`; };
-let ops = r.space ? '/C cs\n' : '', at = 0;
-for (const p of r.parts) {
-if (p.kind === 'fill') { ops += `${ink(p.color)} 0 0 1 1 re f\n`; continue; }
-const key = 'L' + at++, [x0, y0, x1, y1] = p.at, whole = !x0 && !y0 && x1 === r.w && y1 === r.h; let obj;
-if (p.kind === 'jpeg') obj = jpg(p);
-else { obj = image({ Width: p.w, Height: p.h, ImageMask: PDFBool.True, BitsPerComponent: 1, Filter: 'JBIG2Decode' }, p.bytes); if (p.map) obj = jpg(p.map, { Mask: ctx.register(obj) }); else ops += `${ink(p.color)}\n`; }
-x.set(N(key), ctx.register(obj));
-ops += whole ? `/${key} Do\n` : `q ${num((x1 - x0) / r.w)} 0 0 ${num((y1 - y0) / r.h)} ${num(x0 / r.w)} ${num(1 - y1 / r.h)} cm /${key} Do Q\n`;
-}
-out = ctx.flateStream(ops);
-const d = out.dict; d.set(N('Type'), N('XObject')); d.set(N('Subtype'), N('Form')); d.set(N('BBox'), ctx.obj([0, 0, 1, 1])); d.set(N('Resources'), ctx.obj(r.space ? { XObject: x, ColorSpace: ctx.obj({ C: r.space }) } : { XObject: x }));
-if (r.mix) d.set(N('Group'), ctx.obj({ S: 'Transparency' })); // วาดแบบโปร่งหรือผสมสี ทุกชั้นต้องรวมเป็นภาพเดียวก่อน
+} else { // layers
+const mask = ctx.register(image({ Width: r.mask.w, Height: r.mask.h, ImageMask: PDFBool.True, BitsPerComponent: 1, Filter: 'JBIG2Decode' }, r.mask.bytes)), x = ctx.obj({});
+x.set(N('B'), ctx.register(jpg(r.bg)));
+let paint;
+if (r.fg.bytes) { x.set(N('F'), ctx.register(jpg(r.fg, { Mask: mask }))); paint = '/F Do'; }
+else { x.set(N('M'), mask); paint = `${r.fg.color.map(v => (v / 255).toFixed(3)).join(' ')} rg /M Do`; }
+out = ctx.flateStream(`q /B Do Q q ${paint} Q`);
+const d = out.dict; d.set(N('Type'), N('XObject')); d.set(N('Subtype'), N('Form')); d.set(N('BBox'), ctx.obj([0, 0, 1, 1])); d.set(N('Resources'), ctx.obj({ XObject: x }));
 }
 if (extra) for (const k in extra) if (extra[k]) out.dict.set(N(k), extra[k]);
 return out;
 }
-const compressWeight = r => (r.kind === 'layers' ? r.parts.reduce((s, p) => s + (p.bytes ? p.bytes.length + 190 : 40) + (p.map ? p.map.bytes.length + 190 : 0), 260) : r.kind === 'flat' ? 0 : r.bytes.length);
+const compressWeight = r => (r.kind === 'layers' ? r.mask.bytes.length + r.bg.bytes.length + (r.fg.bytes ? r.fg.bytes.length : 0) + 900 : r.kind === 'flat' ? 0 : r.bytes.length);
 
 // รายการรูปในไฟล์ พร้อมขนาดที่ถูกวางจริงบนหน้า
 function compressListImages(doc) {
 const { PDFName, PDFRawStream, PDFRef } = PDFLib, N = k => PDFName.of(k), ctx = doc.context, { sizes, pageLong } = compressImagePlacements(doc), soft = new Set(), list = [];
-for (const [ref, obj] of ctx.enumerateIndirectObjects()) if (obj instanceof PDFRawStream && obj.dict.get(N('Subtype')) === N('Image')) { list.push({ ref, obj, key: ref.toString(), owners: 0 }); const sm = obj.dict.get(N('SMask')); if (sm instanceof PDFRef) soft.add(sm.toString()); }
+for (const [ref, obj] of ctx.enumerateIndirectObjects()) if (obj instanceof PDFRawStream && obj.dict.get(N('Subtype')) === N('Image')) { list.push({ ref, obj, key: ref.toString() }); const sm = obj.dict.get(N('SMask')); if (sm instanceof PDFRef) soft.add(sm.toString()); }
 const byKey = new Map(list.map(x => [x.key, x]));
 for (const x of list) {
 x.soft = soft.has(x.key); x.size = x.obj.contents.length;
 const w = pdfNum(x.obj.dict.lookup(N('Width'))), h = pdfNum(x.obj.dict.lookup(N('Height'))), p = sizes.get(x.key);
 // จุดต่อนิ้วของรูปบนหน้า ถ้าหาตำแหน่งไม่พบ ถือว่ารูปใหญ่สุดเท่าหน้า
 x.dpi = p && p.w > 0.5 && p.h > 0.5 ? Math.min(w / p.w, h / p.h) * 72 : Math.max(w, h) / pageLong * 72;
-x.inches = [w / x.dpi, h / x.dpi]; x.mix = !!(p && p.mix);
-const sm = x.obj.dict.get(N('SMask')), mask = sm && byKey.get(sm.toString()); if (mask) { mask.owner = x; mask.owners++; x.mask = mask; }
+x.inches = [w / x.dpi, h / x.dpi];
+const sm = x.obj.dict.get(N('SMask')); if (sm && byKey.has(sm.toString())) byKey.get(sm.toString()).owner = x;
 }
 list.forEach(x => { if (x.owner) { const d = N('Width'); x.dpi = x.owner.dpi * pdfNum(x.obj.dict.lookup(d)) / Math.max(1, pdfNum(x.owner.obj.dict.lookup(d))); } });
 return list;
 }
-// รูป JPEG 2000: เบราว์เซอร์อ่านเองไม่ได้ ให้ตัวแสดง PDF วาดรูปนั้นรูปเดียวออกมาเท่าขนาดจริง
-async function compressDrawImage(stream) {
-const { PDFName, PDFDocument, PDFObjectCopier, PDFRawStream, PDFStream, PDFArray } = PDFLib, N = k => PDFName.of(k), d = stream.dict, g = k => d.lookup(N(k)), w = pdfNum(g('Width')), h = pdfNum(g('Height'));
-const cs = g('ColorSpace') ? compressColorSpace(d, g('ColorSpace'), d.get(N('ColorSpace'))) : { n: 3 }, mask = g('Mask');
-if (w * h < 96 * 96 || w * h > COMPRESS_MAX_CANVAS_PIXELS || !cs || cs.table || cs.n > 3 || pdfNum(g('SMaskInData')) || mask instanceof PDFArray || d.has(N('Decode'))) return null;
-// เฉพาะแบบธรรมดา: จำนวนช่องสีตรงกับที่ PDF บอก ช่องละ 8 บิต
-const b = stream.contents; let i = 0; while (i < b.length - 48 && !(b[i] === 0xFF && b[i + 1] === 0x4F && b[i + 2] === 0xFF && b[i + 3] === 0x51)) i++;
-const u32 = p => (b[p] << 24 | b[p + 1] << 16 | b[p + 2] << 8 | b[p + 3]) >>> 0, parts = b[i + 40] << 8 | b[i + 41]; if (i >= b.length - 48 || u32(i + 8) - u32(i + 16) !== w || u32(i + 12) - u32(i + 20) !== h || (parts !== 3 && parts !== 1) || (g('ColorSpace') && parts !== cs.n)) return null;
-for (let k = 0; k < parts; k++) if (b[i + 42 + k * 3] !== 7) return null;
-const doc = await PDFDocument.create({ updateMetadata: false }), only = d.clone(d.context); ['SMask', 'Mask', 'OC', 'Length', 'Intent', 'Interpolate'].forEach(k => only.delete(N(k)));
-const page = doc.addPage([w, h]), ref = doc.context.register(PDFObjectCopier.for(d.context, doc.context).copy(PDFRawStream.of(only, stream.contents)));
-page.node.setXObject(N('I'), ref); page.node.addContentStream(doc.context.register(doc.context.flateStream(`${w} 0 0 ${h} 0 0 cm /I Do`)));
-const pdf = await pdfOpen(await doc.save()), c = document.createElement('canvas');
-try {
-c.width = w; c.height = h; const x = c.getContext('2d', { alpha: false, willReadFrequently: true }), p = await pdf.getPage(1);
-await p.render({ canvasContext: x, viewport: p.getViewport({ scale: 1 }) }).promise;
-return { type: 'rgba', bytes: x.getImageData(0, 0, w, h).data, w, h, n: 4, space: cs.n === 3 ? cs.space || null : null, tone: cs.n, cover: g('SMask') instanceof PDFStream ? g('SMask') : mask instanceof PDFStream ? mask : null };
-} finally { c.width = c.height = 0; pdf.destroy().catch(() => {}); }
-}
-// รูปเดียวที่ระดับหนึ่ง คืนผลจากตัวทำภาพ หรือ null เมื่อของเดิมดีกว่า level = ชื่อระดับ หรือค่าของระดับที่คั่นกลาง
+// รูปเดียวที่ระดับหนึ่ง คืน { r, weight } หรือ null เมื่อของเดิมดีกว่า
 async function compressImage(x, level, gray) {
-const { PDFName, PDFArray } = PDFLib, N = k => PDFName.of(k), P = compressLevelOf(level), lossless = level === 'lossless';
-let im = compressReadImage(x.obj);
-if (!im && !lossless && !x.soft && compressFilters(x.obj.dict).join() === 'JPXDecode') im = await compressDrawImage(x.obj);
-if (x.soft && x.obj.dict.has(N('Matte'))) return undefined; // ต้องรอให้สีของรูปเจ้าของแยกออกจากฉากหลังก่อน
-if (!im || (x.soft && im.n !== 1) || (lossless && im.deep)) return null;
-let cover = null, matte = null;
-if (!lossless && im.cover) {
-const c = compressReadImage(im.cover), m = im.cover.dict.lookup(N('Matte'));
-if (m instanceof PDFArray) { if (!c || im.type === 'inks' || c.w !== im.w || c.h !== im.h || !x.mask || x.mask.owners > 1) return null; matte = m.asArray().map(v => pdfNum(x.obj.dict.context.lookup(v))); }
-if (c && c.n === 1 && im.type !== 'inks') cover = { type: c.type, bytes: c.bytes, w: c.w, h: c.h, n: 1, k: c.k, align: c.align, decode: c.decode, one: (c.one || 0) ^ (c.stencil ? 1 : 0) };
-}
-const page = !x.soft && (!im.cover || cover) && Math.min(...x.inches) > 2.4 && P.layers;
-const r = await imageWork({ job: 'shrink', im: { type: im.type, bytes: im.bytes, w: im.w, h: im.h, n: im.n, k: im.k, align: im.align, one: im.one, decode: im.decode, plain: !!im.plain }, cover, matte, space: !!im.space, dpi: x.dpi, photo: P.photo || 0, q: P.q || 0, edge: P.layers ? P.layers.mask * 0.7 : 0, layers: page || null, gray: !!gray, soft: x.soft, lossless, predicted: !!im.predicted, few: !!im.few });
+const P = COMPRESS_LEVELS[level], im = compressReadImage(x.obj);
+if (!im || (x.soft && im.n !== 1)) return null;
+const page = !x.soft && !im.alpha && Math.min(...x.inches) > 2.4 && P.layers;
+const r = await imageWork({ job: 'shrink', im: { type: im.type, bytes: im.bytes, w: im.w, h: im.h, n: im.n }, dpi: x.dpi, photo: P.photo || 0, q: P.q || 0, layers: page || null, gray: !!gray, soft: x.soft, lossless: level === 'lossless', predicted: !!im.predicted, few: !!im.few });
 if (!r || !r.kind) return null;
-if (r.alt && P.q < 70) r.lean = 0.75;
-for (const o of [r, r.alt]) if (o) { o.stencil = im.stencil; o.mix = x.mix; if (o.own || o.inks) { o.space = im.space; o.one = im.n === 1; } }
-if (r.kind === 'flat' && lossless) r.space = x.obj.dict.lookup(N('ColorSpace'));
+if (r.alt && level !== 'high' && level !== 'recommended') r.lean = 0.75;
+if (r.kind === 'flat' && level === 'lossless') r.space = x.obj.dict.lookup(PDFLib.PDFName.of('ColorSpace'));
 return r;
 }
 // ลดขนาดรูปทุกรูปในเอกสาร cache ใช้ร่วมกับการประเมินขนาด
 async function compressImages(doc, level, { grayscale = false, onProgress = () => {}, stats = {}, cache = null, live = () => true } = {}) {
-const { PDFName, PDFRef } = PDFLib, N = k => PDFName.of(k), ctx = doc.context, list = compressListImages(doc), name = typeof level === 'string' ? level : level.key;
-let done = 0;
+const { PDFName } = PDFLib, N = k => PDFName.of(k), ctx = doc.context, list = compressListImages(doc);
+let next = 0, done = 0;
 stats.imagesTotal = list.length; stats.imagesCompressed = 0;
-const run = async part => {
-let next = 0;
 await Promise.all(Array.from({ length: imageWorkers() }, async () => {
-while (next < part.length && live()) {
-const x = part[next++], id = `${x.key}|${name}|${grayscale ? 1 : 0}`, keep = k => x.obj.dict.get(N(k));
+while (next < list.length && live()) {
+const x = list[next++], id = `${x.key}|${level}|${grayscale ? 1 : 0}`;
 let r;
 try { r = cache && cache.has(id) ? cache.get(id) : await compressImage(x, level, grayscale); } catch (err) { console.warn('image', x.key, err); r = null; }
-if (cache && r !== undefined) cache.set(id, r);
+if (cache && !cache.has(id)) cache.set(id, r);
 onProgress(++done, list.length);
 if (!r) continue;
 const isLayers = r.kind === 'layers' || (r.alt && r.alt.kind === 'layers');
-const made = compressXObject(ctx, r, isLayers ? { OC: keep('OC') } : { SMask: r.solid ? null : keep('SMask'), Mask: r.solid ? null : keep('Mask'), OC: keep('OC'), Interpolate: keep('Interpolate'), Intent: keep('Intent') }, x.obj);
+const made = compressXObject(ctx, r, isLayers ? { OC: x.obj.dict.get(N('OC')) } : { SMask: x.obj.dict.get(N('SMask')), OC: x.obj.dict.get(N('OC')), Interpolate: x.obj.dict.get(N('Interpolate')), Intent: x.obj.dict.get(N('Intent')) }, x.obj);
 const size = made.dict.get(N('Subtype')) === N('Form') ? compressWeight(r.alt || r) : made.contents.length;
 if (size > x.size * (level === 'lossless' ? 0.995 : 0.95)) continue;
 ctx.assign(x.ref, made); stats.imagesCompressed++;
-if (r.clear && x.mask) x.mask.obj.dict.delete(N('Matte')); // สีถูกแยกออกจากฉากหลังแล้ว
 }
 }));
-};
-// ภาพความโปร่งใสทำทีหลัง เพราะขึ้นกับว่ารูปเจ้าของเปลี่ยนไปอย่างไร
-await run(list.filter(x => !x.soft));
-const used = new Set(); for (const x of list) { const o = ctx.lookup(x.ref), sm = o && o.dict && o.dict.get(N('SMask')); if (sm instanceof PDFRef) used.add(sm.toString()); }
-await run(list.filter(x => x.soft && used.has(x.key)));
 }
 
 // Approximate bytes each page costs in the original file: its own objects, with shared ones (fonts, logos) split between pages.
@@ -7558,7 +6750,7 @@ return reach.map(seen => { let cost = 200; for (const [key, size] of seen) cost 
 
 // แปลงทุกหน้าเป็นภาพ หน้าใดที่ภาพใหญ่กว่าของเดิมจะคงของเดิมไว้
 async function compressAsImages(pdfDoc, level, { srcBytes, grayscale = false, onProgress = () => {}, stats = {}, live = () => true } = {}) {
-const P = compressLevelOf(level === 'lossless' ? 'high' : level), src = await pdfLoad(srcBytes, { updateMetadata: false }), costs = compressPageCosts(src), out = await PDFLib.PDFDocument.create(), total = pdfDoc.numPages;
+const P = COMPRESS_LEVELS[level === 'lossless' ? 'high' : level], src = await pdfLoad(srcBytes, { updateMetadata: false }), costs = compressPageCosts(src), out = await PDFLib.PDFDocument.create(), total = pdfDoc.numPages;
 stats.pagesTotal = total; stats.pagesKeptOriginal = 0;
 for (let i = 0; i < total && live(); i++) {
 onProgress(i + 1, total);
@@ -7587,10 +6779,10 @@ const own = pdfJsDoc ? null : await pdfOpen(input.slice());
 try { out = await compressAsImages(pdfJsDoc || own, level, { srcBytes: input.slice(), grayscale, onProgress, stats, live }); } finally { if (own) own.destroy().catch(() => {}); }
 } else {
 const doc = await pdfLoad(input.slice(), { updateMetadata: false });
-pdfTidy(doc); await pdfPackStreams(doc); await pdfSlimFonts(doc);
+pdfTidy(doc); pdfPackStreams(doc);
 await compressImages(doc, mode === 'structure' ? 'lossless' : level, { grayscale: grayscale && mode !== 'structure', onProgress, stats, cache, live });
 if (!live()) return null;
-pdfTidy(doc); pdfDedupeObjects(doc);
+pdfDedupeObjects(doc);
 out = await doc.save({ useObjectStreams: true, addDefaultPage: false });
 }
 if (out.length >= input.length) { stats.keptOriginalFile = true; return input; }
@@ -7687,23 +6879,21 @@ if (e.estGray !== gray) { e.est = {}; e.estGray = gray; }
 if (Object.keys(e.est).length === COMPRESS_ORDER.length || !live()) continue;
 try {
 const doc = await pdfLoad(await e.file.arrayBuffer(), { updateMetadata: false });
-pdfTidy(doc); await pdfPackStreams(doc); await pdfSlimFonts(doc); pdfDedupeObjects(doc);
+pdfTidy(doc); pdfPackStreams(doc); pdfDedupeObjects(doc);
 const list = compressListImages(doc).sort((a, b) => b.size - a.size), images = list.reduce((s, x) => s + x.size, 0);
 if (!live()) return;
-const rest = Math.max(0, (await doc.save({ useObjectStreams: true, addDefaultPage: false })).length - images), pick = list.length <= 3 ? list : [list[0], list[1], list[list.length >> 1]];
-let base = 1; // ระดับแนะนำลองหลายรูป ระดับอื่นลองสองรูปแล้วเทียบสัดส่วนเอา เครื่องจึงไม่ต้องทำงานหนักก่อนกดบีบอัด
+const rest = Math.max(0, (await doc.save({ useObjectStreams: true, addDefaultPage: false })).length - images), pick = list.length <= 5 ? list : [list[0], list[1], list[2], list[list.length >> 2], list[list.length >> 1]];
 for (const level of ['recommended', 'smallest', 'small', 'high', 'lossless']) {
-const sizes = await Promise.all((level === 'recommended' ? pick : pick.slice(0, 2)).map(async x => {
+let was = 0, now = 0;
+await Promise.all(pick.map(async x => {
 const id = `${x.key}|${level}|${level !== 'lossless' && gray ? 1 : 0}`;
-if (!e.cache.has(id)) { let r = null; try { r = await compressImage(x, level, level !== 'lossless' && gray); } catch (err) { console.warn(err); } if (r !== undefined) e.cache.set(id, r); }
-const r = e.cache.get(id);
+if (!e.cache.has(id)) { let r = null; try { r = await compressImage(x, level, level !== 'lossless' && gray); } catch (err) { console.warn(err); } e.cache.set(id, r); }
+const r = e.cache.get(id); was += x.size;
 if (r && r.kind === 'flat' && !r.size) { r.size = doc.context.flateStream(r.bytes).contents.length; if (r.alt && compressWeight(r.alt) < (r.lean || 0.3) * r.size) r.size = compressWeight(r.alt); }
-return r ? Math.min(x.size, r.kind === 'flat' ? r.size : compressWeight(r)) : x.size;
+now += r ? Math.min(x.size, r.kind === 'flat' ? r.size : compressWeight(r)) : x.size;
 }));
 if (!live()) return;
-const sum = (a, n = a.length) => a.slice(0, n).reduce((s, v) => s + v, 0), was = sum(pick.map(x => x.size));
-if (level === 'recommended') { e.tried = sizes; base = was ? sum(sizes) / was : 0; }
-e.est[level] = Math.min(e.file.size, rest + images * (level === 'recommended' ? base : base * sum(sizes) / Math.max(1, sum(e.tried, sizes.length))));
+e.est[level] = Math.min(e.file.size, rest + (was ? images * now / was : 0));
 compressShowEstimates();
 }
 } catch (err) { console.warn('estimate', err); if (err.message === PDF_LOCKED) { e.error = PDF_LOCKED; compressRender(); } }
@@ -7787,19 +6977,12 @@ compressShowView();
 // ---------- เริ่ม ----------
 async function compressToTarget(e, limit, opt) { // ระดับที่คมที่สุดซึ่งไม่เกินขนาดที่กำหนด
 const order = [...COMPRESS_ORDER, 'tiny'], sizes = new Map();
-const go = async level => { const id = level.key || level; if (sizes.has(id)) return sizes.get(id); const stats = {}, bytes = await compressPdfBytes({ ...opt, bytes: opt.bytes.slice(), mode: opt.mode === 'image' ? 'image' : level === 'lossless' ? 'structure' : 'images', level, stats }), r = bytes && { bytes, stats, level }; sizes.set(id, r); return r; };
+const go = async level => { if (sizes.has(level)) return sizes.get(level); const stats = {}, bytes = await compressPdfBytes({ ...opt, bytes: opt.bytes.slice(), mode: opt.mode === 'image' ? 'image' : level === 'lossless' ? 'structure' : 'images', level, stats }), r = bytes && { bytes, stats, level }; sizes.set(level, r); return r; };
 let i = order.findIndex(l => (e.est[l] != null ? e.est[l] <= limit * 0.98 : l === 'recommended'));
 if (i < 0) i = order.length - 1;
 let r = await go(order[i]);
 while (r && r.bytes.length > limit && i < order.length - 1) r = await go(order[++i]);
 while (r && r.bytes.length <= limit && i > 0) { const up = await go(order[i - 1]); if (!up || up.bytes.length > limit) break; r = up; i--; }
-// ยังเหลือที่ว่างมาก: หาค่าที่อยู่ระหว่างระดับนี้กับระดับที่คมกว่า ให้ใกล้ขนาดที่กำหนดที่สุด
-const over = i > 1 && r && r.bytes.length <= limit ? await go(order[i - 1]) : null;
-if (over) for (let n = 0, a = 0, b = 1, low = r.bytes.length, top = over.bytes.length; n < 3 && low < 0.88 * limit && top > low * 1.1; n++) {
-const t = a + (b - a) * Math.max(0.1, Math.min(0.9, Math.log(0.96 * limit / low) / Math.log(top / low))), mid = await go(compressBetween(order[i], order[i - 1], t));
-if (!mid) return null;
-if (mid.bytes.length <= limit) { if (mid.bytes.length < low) break; r = mid; a = t; low = mid.bytes.length; } else { b = t; top = mid.bytes.length; }
-}
 if (r) r.missed = r.bytes.length > limit;
 return r;
 }
