@@ -1245,6 +1245,7 @@ const createPageImage = () => {
         some++;
       }
     if (some < 4 * mm * mm) return fills;
+    fills.wide = S;
     const inner = reach(S, w, h, Math.max(2, Math.round(0.35 * mm)), false),
       R = runsOf(S, w, h),
       big = Array.from(R.area, (a) => a >= 3 * mm * mm),
@@ -1969,7 +1970,7 @@ const createPageImage = () => {
         }
       return { left, moved };
     };
-    return { res, mend };
+    return { res, mend, paint: (x, y) => put(x, y, depth(lab[y * W + x], x, y)) };
   }
   /* The side of a bar or a line that falls halfway into a row of pixels comes out as a row of teeth, for that is the closest grey. A straight side
    * looks better: along such a row each pixel goes with most of its neighbours, so teeth go and the steps of a slanting line stay. */
@@ -2093,6 +2094,94 @@ const createPageImage = () => {
       if (e.cells > 140) out.push(e);
     }
     return out;
+  }
+  /* On wide dark areas (wide: which pixels) a flat colour can hide what stands on it in another one: a pale belly, a wide eye, yellow
+   * words on blue. painted(y, row) gives the colours the layers would show. Where those are clearly wrong the scan itself is shown, as
+   * small pictures like those of pictures(), with the ground next to it that is a little off too, so that no edge shows where they end. */
+  function strays(im, wide, painted, mm, cell, gw, gh) {
+    const { data, w, h, n } = im,
+      q = Math.max(2, Math.round(0.5 * mm)),
+      qw = Math.ceil(w / q),
+      off = new Int32Array(qw * Math.ceil(h / q) * 4),
+      on = new Uint8Array(gw * gh),
+      todo = [],
+      row = new Float32Array(w * 3);
+    for (let y = 0; y < h; y++) {
+      const S = ((y / q) | 0) * qw,
+        I = y * w;
+      if (!wide.subarray(I, I + w).includes(1)) continue;
+      painted(y, row);
+      for (let x = 0; x < w; x++) {
+        if (!wide[I + x]) continue;
+        const e = (S + ((x / q) | 0)) * 4;
+        for (let t = 0; t < 3; t++) off[e + t] += data[(I + x) * n + (n > 1 ? t : 0)] - row[x * 3 + t];
+        off[e + 3]++;
+      }
+    }
+    for (let y = 1, s = qw; s < off.length / 4; y++)
+      for (let x = 0; x < qw; x++, s++) {
+        if (!x) continue;
+        // a millimetre at a time: an outline drawn a little beside its place is no loss, it adds here what it takes away there
+        const near = [s, s - 1, s - qw, s - qw - 1],
+          sum = [0, 1, 2, 3].map((t) => near.reduce((a, e) => a + off[e * 4 + t], 0)),
+          v = sum[3] > 2.4 * q * q ? Math.max(Math.abs(sum[0]), Math.abs(sum[1]), Math.abs(sum[2])) / sum[3] : 0;
+        if (v < 14) continue;
+        const j = Math.min(gh - 1, ((y * q) / cell) | 0) * gw + Math.min(gw - 1, ((x * q) / cell) | 0);
+        if (v < 40) on[j] = on[j] || 1;
+        else if (on[j] < 2) {
+          on[j] = 2;
+          todo.push(j);
+        }
+      }
+    if (!todo.length) return [];
+    while (todo.length) {
+      const i = todo.pop(),
+        x = i % gw,
+        y = (i / gw) | 0;
+      for (let b = Math.max(0, y - 1); b <= Math.min(gh - 1, y + 1); b++)
+        for (let a = Math.max(0, x - 1); a <= Math.min(gw - 1, x + 1); a++)
+          if (on[b * gw + a] === 1) {
+            on[b * gw + a] = 2;
+            todo.push(b * gw + a);
+          }
+    }
+    const R = runsOf(
+        on.map((v) => (v > 1 ? 1 : 0)),
+        gw,
+        gh,
+      ),
+      join = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])],
+      size = (b) => (b[2] - b[0] + 1) * (b[3] - b[1] + 1),
+      groups = Array.from({ length: R.parts }, (_, c) => ({ box: [R.x0[c], R.y0[c], R.x1[c], R.y1[c]], of: [c] }));
+    while (groups.length > 1) {
+      // close ones share a picture, and there are never many of them
+      let best = Infinity,
+        p = 0,
+        t = 1;
+      for (let i = 0; i < groups.length && best > -Infinity; i++)
+        for (let j = i + 1; j < groups.length; j++) {
+          const v = groups.length > 100 ? -Infinity : size(join(groups[i].box, groups[j].box)) - size(groups[i].box) - size(groups[j].box);
+          if (v < best) {
+            best = v;
+            p = i;
+            t = j;
+          }
+        }
+      if (groups.length <= 8 && best > 30) break;
+      const [g] = groups.splice(t, 1);
+      groups[p] = { box: join(groups[p].box, g.box), of: groups[p].of.concat(g.of) };
+    }
+    return groups.map(({ box: [x0, y0, x1, y1], of }) => {
+      const p = new Uint8Array(gw * gh);
+      let cells = 0;
+      for (let y = y0; y <= y1; y++)
+        for (let r = R.at[y]; r < R.at[y + 1]; r++)
+          if (of.includes(R.id[r])) {
+            p.fill(1, y * gw + R.a[r], y * gw + R.b[r]);
+            cells += R.b[r] - R.a[r];
+          }
+      return { x0, y0, x1, y1, on: p, cells };
+    });
   }
   // Takes the faint grain and ghosts out of a background: places that vary less than about t levels become their own average.
   function calm(bg, t) {
@@ -2698,7 +2787,7 @@ const createPageImage = () => {
             my1 = Math.min(mh - 1, ((J / w) * s) | 0) * mw;
           for (let x = x0; x < x1; x++) {
             const j = J + sx[x];
-            if (5 * D[j] < 4 * hi[j]) continue;
+            if (!core[j] && 5 * D[j] < 4 * hi[j]) continue; // the pale rim towards the paper; inside, a pale spot is a colour of its own
             const e = my1 + Math.min(mw - 1, (sx[x] * s) | 0);
             k1[e]++;
             a[e * 3] += data[j * n];
@@ -2730,7 +2819,7 @@ const createPageImage = () => {
       }
     }
     lap('inks');
-    const { res, mend } = fit(
+    const { res, mend, paint } = fit(
       lab,
       inks,
       P,
@@ -2746,6 +2835,48 @@ const createPageImage = () => {
       o.smooth * clamp((fine / 200) ** 2, 0.5, 1.5),
       o.rim || 0.045,
     );
+    if (fills.wide) {
+      /* A coloured shape with darker print on it: close to the print only the print was dark enough to be cut out. What lies between the two
+       * is as dark as the shape, so it is the shape and not paper. From the wide shapes on, through the letters into their openings. */
+      const r = Math.max(2, Math.round(0.6 * mm)),
+        on = new Uint8Array(N);
+      for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) if (lab[i]) on[sy[y] + sx[x]] = 1;
+      const core = reach(on, w, h, r, false),
+        Z = runsOf(reach(core, w, h, r, true), w, h),
+        todo = [],
+        been = new Uint8Array(W * H);
+      for (let y = 1, i = W; y < H - 1; y++, i += W) {
+        const v = sy[y] / w;
+        for (let z = Z.at[v]; z < Z.at[v + 1]; z++)
+          if (Z.area[Z.id[z]] > 10 * mm * mm)
+            for (let x = Math.max(1, Math.ceil(Z.a[z] * k)), e = Math.min(W - 1, Z.b[z] * k); x < e; x++) {
+              const q = i + x;
+              if (lab[q] && !(lab[q - 1] && lab[q + 1] && lab[q - W] && lab[q + W])) todo.push(q, Z.id[z], lab[q]);
+            }
+      }
+      while (todo.length) {
+        const l = todo.pop(),
+          c = todo.pop(),
+          i = todo.pop(),
+          { rgb, gs, g } = inks[l - 1];
+        for (const e of [i - 1, i + 1, i - W, i + W]) {
+          const v = (e / W) | 0,
+            X = sx[e - v * W],
+            j = sy[v] + X,
+            Y = sy[v] / w,
+            p = j * n;
+          if (X <= Z.x0[c] || X >= Z.x1[c] || Y <= Z.y0[c] || Y >= Z.y1[c] || been[e] || lab[e] === l) continue;
+          if (!lab[e]) {
+            if (D[j] < Math.max(dust, 0.75 * (P[j] - (gs ? gs[j] : g)))) continue;
+            if (!gs && (data[p] > rgb[0] + 20 || data[p + g1] > rgb[1] + 20 || data[p + b1] > rgb[2] + 20)) continue;
+            lab[e] = l;
+            paint(e - v * W, v);
+          } else if (core[j]) continue;
+          been[e] = 1;
+          todo.push(e, c, l);
+        }
+      }
+    }
     lap('fit');
 
     // ---------- the background: everything that is not ink, the holes under the letters filled from around them ----------
@@ -2783,34 +2914,49 @@ const createPageImage = () => {
       far = reach(used, w, h, rf, true);
     };
     wear();
-    const hid = (i, free) => (near[i] || (far[i] && D[i] > 4)) && !(free && free[i]);
-    const ground = (dots, free) => {
+    /* free: where pictures lie, what is there is no ground (its letters would run into the gaps beside them)
+     * show: what the pictures themselves have to show, a little more than that, so no light line runs along the cut in the inks above */
+    const ground = (dots, free, show) => {
       const s = Math.min(1, dots / dpi),
         bw = Math.max(8, Math.round(w * s)),
         bh = Math.max(8, Math.round(h * s)),
         a = new Float32Array(bw * bh * 3),
         kw = new Float32Array(bw * bh),
+        inn = show && new Float32Array(bw * bh * 4),
         fx = bw / w,
         fy = bh / h,
         whole = 1 / (fx * fy);
       for (let y = 0, i = 0; y < h; y++) {
         const S = Math.min(bh - 1, (y * fy) | 0) * bw;
         for (let x = 0; x < w; x++, i++) {
-          if (hid(i, free)) continue;
           const j = S + Math.min(bw - 1, (x * fx) | 0),
             p = i * n;
+          if (show && show[i]) {
+            inn[j * 4] += data[p];
+            inn[j * 4 + 1] += data[p + g1];
+            inn[j * 4 + 2] += data[p + b1];
+            inn[j * 4 + 3]++;
+            continue;
+          }
+          if (near[i] || (far[i] && D[i] > 4) || (free && free[i])) continue;
           kw[j]++;
           a[j * 3] += data[p];
           a[j * 3 + 1] += data[p + g1];
           a[j * 3 + 2] += data[p + b1];
         }
       }
+      const seen = show && kw.slice();
       for (let i = 0; i < kw.length; i++) {
         const m = kw[i] < 0.2 * whole ? 0 : 1 / kw[i];
         for (let q = 0; q < 3; q++) a[i * 3 + q] *= m;
         kw[i] = m ? 1 : 0;
       }
-      return { a: fillGaps(a, kw, bw, bh, 3), w: bw, h: bh, fx, fy };
+      fillGaps(a, kw, bw, bh, 3);
+      for (let i = 0; show && i < seen.length; i++) {
+        const c = inn[i * 4 + 3];
+        if (c) for (let q = 0; q < 3; q++) a[i * 3 + q] = (a[i * 3 + q] * seen[i] + inn[i * 4 + q]) / (seen[i] + c);
+      }
+      return { a, w: bw, h: bh, fx, fy };
     };
     // how far the rebuilt page is from the scan, in the grey picture, two pixels to one
     const hw = Math.ceil(w / 2),
@@ -2968,7 +3114,27 @@ const createPageImage = () => {
     const under = new Uint8Array(N);
     for (let i = 0; i < N; i++) if (!flat[i] && cover[i] <= 0.5) under[i] = Q[i] - P[i];
     const shots = pictures(miss, cells(under, w, h), cells(cover, w, h), gw, gh, care);
+    if (fills.wide) {
+      const { wide } = fills,
+        told = new Uint8Array(gw * gh);
+      shots.forEach((s) => s.on.forEach((v, j) => v && (told[j] = 1)));
+      for (let y = 0, i = 0; y < h; y++)
+        for (let x = 0, C = ((y / cell) | 0) * gw; x < w; x++, i++) if (wide[i] && told[C + ((x / cell) | 0)]) wide[i] = 0;
+      const painted = (y, row) => {
+        stretch(bg, bg.a, 3, w, y, row);
+        for (let x = 0, i = y * w; x < w; x++, i++) {
+          if (flat[i]) row.set(fills[flat[i] - 1].rgb, x * 3);
+          if (!own[i]) continue;
+          const { map: m, rgb } = inks[own[i] - 1],
+            a = m ? m.a : rgb,
+            e = m ? (Math.min(m.h - 1, (y * m.fy) | 0) * m.w + Math.min(m.w - 1, (x * m.fx) | 0)) * 3 : 0;
+          for (let q = 0; q < 3; q++) row[x * 3 + q] += (a[e + q] - row[x * 3 + q]) * cover[i]; // right on average, not for each pixel
+        }
+      };
+      shots.push(...strays(im, wide, painted, mm, cell, gw, gh));
+    }
     let free = null,
+      show = null,
       share = 0;
     if (shots.length) {
       shots.forEach((s) => {
@@ -3002,6 +3168,7 @@ const createPageImage = () => {
         const S = sy[y];
         for (let x = 0; x < W; x++, i++) if (lab[i] && free[S + sx[x]] && !keep[S + sx[x]]) lab[i] = 0;
       }
+      show = reach(free, w, h, Math.max(1, Math.round(0.35 * mm)), true);
       shots.forEach((s) => {
         const m = Math.round(6 * mm),
           x0 = Math.max(0, s.x0 * cell - m),
@@ -3011,7 +3178,7 @@ const createPageImage = () => {
           b = [w, h, 0, 0];
         for (let y = y0; y < y1; y++)
           for (let x = x0; x < x1; x++)
-            if (free[y * w + x]) {
+            if (show[y * w + x]) {
               if (x < b[0]) b[0] = x;
               if (x >= b[2]) b[2] = x + 1;
               if (y < b[1]) b[1] = y;
@@ -3083,17 +3250,8 @@ const createPageImage = () => {
     let sharp = null;
     if (free) {
       // under a picture the background only has to be cheap; the picture itself is finer
-      sharp = ground(o.photo, free);
-      bg = ground(o.bg);
-      const kw = new Float32Array(bg.w * bg.h).fill(1);
-      for (let y = 0; y < bg.h; y++)
-        for (let x = 0; x < bg.w; x++)
-          if (free[Math.min(h - 1, ((y + 0.5) / bg.fy) | 0) * w + Math.min(w - 1, ((x + 0.5) / bg.fx) | 0)]) {
-            const j = y * bg.w + x;
-            kw[j] = 0;
-            bg.a[j * 3] = bg.a[j * 3 + 1] = bg.a[j * 3 + 2] = 0;
-          }
-      fillGaps(bg.a, kw, bg.w, bg.h, 3);
+      sharp = ground(o.photo, free, show);
+      bg = ground(o.bg, free);
       for (let j = 0; j < miss.length; j++) if (shots.some((s) => s.on[j])) miss[j] = 0;
       rest(bg, miss, lost);
     } else rest(bg, miss, lost);

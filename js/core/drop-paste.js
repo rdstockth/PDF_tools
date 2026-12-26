@@ -28,19 +28,19 @@ window.addEventListener('dragover', (e) => {
     return;
   }
   if (!dropOverlay.classList.contains('on')) {
-    const tab = section.id.replace('-tab', '');
+    const tab = section.id.replace('-tab', ''),
+      // เครื่องมือที่ทำทีละหลายไฟล์ วางแล้วเพิ่มต่อท้าย หน้าผลการอ่านข้อความเริ่มชุดใหม่
+      adds = ['merge', 'compress'].includes(tab) || (tab === 'ocr' && section.dataset.view !== 'result') || (tab === 'qr' && qrReading());
     dropOverlayText.textContent =
-      section.dataset.loaded === '1'
-        ? tab === 'merge'
+      section.dataset.loaded !== '1'
+        ? 'วางไฟล์เพื่อเปิด'
+        : adds
           ? 'วางเพื่อเพิ่มไฟล์'
           : tab === 'scan'
             ? 'วางเพื่อเพิ่มรูป'
             : tab === 'qr'
-              ? qrReading()
-                ? 'วางเพื่อเพิ่มไฟล์'
-                : 'วางรูปเพื่อใช้เป็นโลโก้'
-              : 'วางเพื่อเปลี่ยนไฟล์'
-        : 'วางไฟล์เพื่อเปิด';
+              ? 'วางรูปเพื่อใช้เป็นโลโก้'
+              : 'วางเพื่อเปลี่ยนไฟล์';
     dropOverlay.classList.add('on');
   }
 });
@@ -54,7 +54,7 @@ window.addEventListener('drop', (e) => {
 
 // ========== วางไฟล์หรือภาพที่คัดลอกไว้ (Ctrl + V) ==========
 document.addEventListener('paste', (e) => {
-  if (modalOpen() || e.target.closest?.('input, textarea, [contenteditable]')) return;
+  if (modalOpen() || isTyping(e.target)) return;
   const tab = document.querySelector('.tab-content.active').id.replace('-tab', '');
   const files = Array.from(e.clipboardData?.files || []).map((f, i) =>
     f.name && f.name !== 'image.png'

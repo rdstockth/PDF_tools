@@ -38,7 +38,10 @@ async function jpegLoadFile(file) {
   loadPdfForPreview(
     file,
     (err, pdfDoc) => {
-      if (jpegState.file !== file) return;
+      if (jpegState.file !== file || jpegState.pdfDoc) {
+        pdfClose(pdfDoc); // เปลี่ยนไฟล์ไประหว่างโหลด
+        return;
+      }
       if (err) {
         console.error(err);
         jpegClear();
@@ -103,6 +106,7 @@ jpegClearBtn.addEventListener('click', async () => {
 
 function jpegClear() {
   jpegState.file = null;
+  pdfClose(jpegState.pdfDoc);
   jpegState.pdfDoc = null;
   jpegState.pageCount = 0;
   jpegPreviewContainer.innerHTML = '';

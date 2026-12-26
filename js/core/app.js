@@ -51,15 +51,42 @@ function setLoadError(tab, message) {
   document.querySelector(`#${tab}-dropZone .dz-error`).textContent = message;
   if (message) showToast(message, 'error', 5200);
 }
+const PDF_EMPTY = 'ไฟล์นี้ไม่มีหน้าเอกสาร';
 function loadErrorText(err) {
-  if (err && err.message === PDF_LOCKED) return PDF_LOCKED;
+  if (err && (err.message === PDF_LOCKED || err.message === PDF_EMPTY)) return err.message;
   return err && err.name === 'PasswordException' ? 'เปิดไฟล์นี้ไม่ได้เพราะมีรหัสผ่าน ปลดรหัสผ่านก่อนแล้วลองใหม่' : 'เปิดไฟล์นี้ไม่ได้ ไฟล์อาจเสียหายหรือไม่ใช่ PDF';
 }
 // ฟอนต์สัญลักษณ์และตารางอักษรที่ไฟล์ไม่ได้ฝังมา โหลดเฉพาะเมื่อไฟล์ต้องใช้
 const PDFJS_DATA = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
-const pdfOpen = (data) =>
-  pdfjsLib.getDocument({ data, cMapUrl: PDFJS_DATA + 'cmaps/', cMapPacked: true, standardFontDataUrl: PDFJS_DATA + 'standard_fonts/' })
-    .promise;
+const pdfOpen = async (data) => {
+  const task = pdfjsLib.getDocument({
+    data,
+    cMapUrl: PDFJS_DATA + 'cmaps/',
+    cMapPacked: true,
+    standardFontDataUrl: PDFJS_DATA + 'standard_fonts/',
+  });
+  try {
+    const pdfDoc = await task.promise;
+    if (!pdfDoc.numPages) throw new Error(PDF_EMPTY);
+    return pdfDoc;
+  } catch (err) {
+    task.destroy().catch(() => {}); // เปิดไม่สำเร็จก็ยังมีตัวอ่านค้างอยู่
+    throw err;
+  }
+};
+// ไฟล์ที่เปิดไว้มีตัวอ่าน (Web Worker) ของตัวเองและเก็บไฟล์ไว้ทั้งก้อน เลิกใช้แล้วต้องสั่งปิด ไม่อย่างนั้นค้างจนปิดหน้าเว็บ
+const pdfClosed = new WeakSet();
+function pdfClose(pdfDoc) {
+  if (!pdfDoc || pdfClosed.has(pdfDoc)) return;
+  pdfClosed.add(pdfDoc);
+  thumbCache.delete(pdfDoc);
+  pdfDoc.destroy().catch(() => {});
+}
+// กำลังพิมพ์อยู่ในช่องข้อความ ช่องติ๊ก แถบเลื่อน และปุ่มเลือกสีเป็น input เหมือนกันแต่ไม่ได้พิมพ์อะไร คีย์ลัดจึงยังใช้ได้
+const isTyping = (el) =>
+  !!el?.closest?.(
+    'textarea, [contenteditable], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])',
+  );
 function isPdfFile(file) {
   return !!file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''));
 }
@@ -165,6 +192,8 @@ function enableTouchReorder(container, cardSelector, indexKey, onMove) {
       find(ev.clientX, ev.clientY);
     };
     timer = setInterval(() => {
+      // รายการถูกวาดใหม่ระหว่างลาก (ไฟล์อื่นโหลดเสร็จ) การ์ดนี้ไม่ได้รับการปล่อยนิ้วอีก ถ้าไม่หยุดเองหน้าจะเลื่อนไม่เลิก
+      if (!grip.isConnected) return end({ type: 'pointercancel' });
       const edge = 110;
       if (lastY < edge) window.scrollBy(0, -12);
       else if (lastY > window.innerHeight - edge - 40) window.scrollBy(0, 12);
@@ -267,6 +296,9 @@ function switchTab(tabName) {
   if (tabName === 'scan') scanNet();
   if (tabName === 'qr') qrOpen();
   else codeStop();
+  // วาดไว้ตอนที่เครื่องมือนี้ซ่อนอยู่หรือจอขนาดอื่น จัดให้พอดีเมื่อกลับมา
+  if (tabName === 'compress') compressRefit();
+  if (tabName === 'signature') signatureRefit();
   window.scrollTo(0, 0);
   if (tabName) savePrefs({ lastTab: tabName });
 }
@@ -283,6 +315,7 @@ document.querySelector('.tabs')?.addEventListener('keydown', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey) return;
+  if (/^Numpad/.test(e.code) && isTyping(e.target)) return; // Alt + แป้นตัวเลขใน Windows ใช้พิมพ์อักขระพิเศษ
   const names = Array.from(tabBtns, (b) => b.dataset.tab);
   const idx = parseInt((/^(?:Digit|Numpad)(\d)$/.exec(e.code) || [])[1] || e.key, 10) - 1; // ดูตำแหน่งปุ่ม แป้นพิมพ์ไทยจึงใช้ได้ด้วย
   if (idx >= 0 && idx < names.length && !document.querySelector('.overlay:not([hidden])')) {
@@ -308,11 +341,9 @@ async function loadPdfForPreview(file, callback, edit = true) {
   let pdfDoc;
   try {
     pdfDoc = await pdfOpen(await file.arrayBuffer());
-    if (edit && (await pdfDoc.getPermissions())) {
-      pdfDoc.destroy();
-      throw new Error(PDF_LOCKED);
-    }
+    if (edit && (await pdfDoc.getPermissions())) throw new Error(PDF_LOCKED);
   } catch (err) {
+    pdfClose(pdfDoc);
     callback(err, null);
     return;
   }
@@ -322,6 +353,7 @@ async function loadPdfForPreview(file, callback, edit = true) {
 const THUMB_CACHE_MAX = 240;
 const thumbCache = new WeakMap();
 async function renderPageThumbnail(pdfDoc, pageNum, scale = 0.3, extraRotation = 0) {
+  if (!pdfDoc || pdfClosed.has(pdfDoc)) return null;
   try {
     let cache = thumbCache.get(pdfDoc);
     if (!cache) thumbCache.set(pdfDoc, (cache = new Map()));
@@ -340,7 +372,7 @@ async function renderPageThumbnail(pdfDoc, pageNum, scale = 0.3, extraRotation =
     if (cache.size > THUMB_CACHE_MAX) cache.delete(cache.keys().next().value);
     return canvas;
   } catch (err) {
-    console.error('Error rendering page', pageNum, err);
+    if (!pdfClosed.has(pdfDoc)) console.error('Error rendering page', pageNum, err);
     return null;
   }
 }
@@ -358,7 +390,7 @@ function togglePageItem(item, grid, shift) {
   const at = boxes.indexOf(box),
     last = Number(grid.dataset.last ?? -1),
     value = !box.checked;
-  const [a, b] = shift && last >= 0 ? [Math.min(at, last), Math.max(at, last)] : [at, at];
+  const [a, b] = shift && last >= 0 && last < boxes.length ? [Math.min(at, last), Math.max(at, last)] : [at, at];
   for (let i = a; i <= b; i++)
     if (boxes[i].checked !== value) {
       boxes[i].checked = value;

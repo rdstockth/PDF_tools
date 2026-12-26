@@ -133,6 +133,12 @@ function ocrTextToTable(page, row, before, after) {
         hit = spans.findIndex((s) => s && a >= s[0] && z <= s[1]);
       if (hit >= 0) {
         cells[hit] = (cells[hit].slice(0, a - spans[hit][0]) + put + cells[hit].slice(z - spans[hit][0])).trim();
+        if (!cells[hit]) t.gap = [k, hit];
+        return;
+      }
+      // ลบจนช่องว่างแล้วพิมพ์ใหม่ที่เดิม
+      if (t.gap && t.gap[0] === k && !cells[t.gap[1]] && spans.every((s, i) => !s || (i < t.gap[1] ? s[1] <= a : s[0] >= z))) {
+        cells[t.gap[1]] = put.trim();
         return;
       }
     }
@@ -153,10 +159,15 @@ function ocrTableToText(page, t, k, c, before) {
     text = page.result.now[row],
     cells = t.rows[k].slice(),
     after = cells[c];
+  if (!after) t.gap = [k, c];
   cells[c] = before;
-  const span = ocrCellSpans(cells, text)[c];
+  const spans = ocrCellSpans(cells, text),
+    end = Math.max(0, ...spans.slice(0, c).map((s) => (s ? s[1] : 0))),
+    span = before ? spans[c] : [end, end]; // ช่องที่ว่างอยู่ แทรกต่อจากช่องก่อนหน้า
   if (!span) return;
-  page.result.now[row] = text.slice(0, span[0]) + after + text.slice(span[1]);
+  const left = text.slice(0, span[0]),
+    right = text.slice(span[1]);
+  page.result.now[row] = before && after ? left + after + right : [left.trimEnd(), after, right.trimStart()].filter(Boolean).join(' ');
   const div = document.createElement('div');
   div.innerHTML = ocrHtml(page);
   const line = div.querySelector(`.ocr-row[data-row="${row}"]`);
@@ -283,7 +294,7 @@ function ocrRenderTables(page) {
         td.addEventListener('input', () => {
           const old = t.rows[r][c] || '';
           t.rows[r][c] = td.innerText.replace(/\s*\n\s*/g, ' ').trim();
-          if (old) ocrTableToText(page, t, r, c, old);
+          if (old !== t.rows[r][c]) ocrTableToText(page, t, r, c, old);
           ocrUpdateReview();
         });
         tr.appendChild(td);
@@ -493,8 +504,8 @@ function ocrDownload(blob, name) {
   showToast(`บันทึก ${name} แล้ว`, 'success');
 }
 async function ocrCopy() {
-  const table = !ocrTables.hidden,
-    page = ocrState.pages[ocrState.current];
+  const page = ocrState.pages[ocrState.current],
+    table = !!page?.result && !ocrTables.hidden;
   const text = table ? page.result.tables.map((t) => t.rows.map((r) => r.join('\t')).join('\n')).join('\n\n') : ocrAllText(false);
   try {
     await navigator.clipboard.writeText(text);
@@ -509,15 +520,12 @@ async function ocrCopy() {
   showToast(table ? 'คัดลอกตารางแล้ว วางใน Excel ได้เลย' : 'คัดลอกข้อความแล้ว', 'success');
 }
 const ocrSavers = {
-  txt: () =>
-    ocrDownload(
-      new Blob(['\ufeff', ocrAllText(true).replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }),
-      `${ocrBaseName()}.txt`,
-    ),
-  docx: async () => ocrDownload(await ocrWord(), `${ocrBaseName()}.docx`),
-  pdf: async () => ocrDownload(await ocrSearchablePdf(), `${ocrBaseName()}_searchable.pdf`),
-  xlsx: () => ocrDownload(ocrExcel(), `${ocrBaseName()}.xlsx`),
-  csv: () => {
+  txt: (name) =>
+    ocrDownload(new Blob(['\ufeff', ocrAllText(true).replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }), `${name}.txt`),
+  docx: async (name) => ocrDownload(await ocrWord(), `${name}.docx`),
+  pdf: async (name) => ocrDownload(await ocrSearchablePdf(), `${name}_searchable.pdf`),
+  xlsx: (name) => ocrDownload(ocrExcel(), `${name}.xlsx`),
+  csv: (name) => {
     const q = (v) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     ocrDownload(
       new Blob(
@@ -529,7 +537,7 @@ const ocrSavers = {
         ],
         { type: 'text/csv;charset=utf-8' },
       ),
-      `${ocrBaseName()}.csv`,
+      `${name}.csv`,
     );
   },
 };

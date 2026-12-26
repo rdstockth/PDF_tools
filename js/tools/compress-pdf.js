@@ -453,6 +453,8 @@ async function pdfEach(list, many, job) {
   );
 }
 
+// เลขฐานสิบหกใน PDF เว้นวรรคหรือขึ้นบรรทัดคั่นได้ แต่ไลบรารีนับช่องว่างเป็นตัวเลขด้วย ค่าที่อ่านได้จึงเลื่อนทั้งชุด
+const pdfHex = (v) => (v instanceof PDFLib.PDFHexString ? PDFLib.PDFHexString.of(v.asString().replace(/[^0-9a-f]/gi, '')) : v);
 // โปรแกรมบางตัวเขียนชื่อที่มีช่องว่างลงไปตรงๆ (/BaseFont /Arial Unicode MS) ไลบรารีอ่านไม่ออกทั้งวัตถุ ฟอนต์จึงหาย แก้ให้ถูกรูปแบบก่อนใช้
 function pdfRepair(doc) {
   const { PDFInvalidObject, PDFObjectParser } = PDFLib,
@@ -643,7 +645,82 @@ async function pdfLoad(bytes, options) {
   const doc = await PDFLib.PDFDocument.load(bytes, Object.assign({ ignoreEncryption: true }, options));
   if (doc.isEncrypted) throw new Error(PDF_LOCKED);
   pdfRepair(doc);
+  // ทำขนาดหน้าให้ตรงกับที่โปรแกรมอ่าน PDF เห็น: ไม่ได้บอกขนาดถือเป็นกระดาษ Letter มุมที่เขียนสลับกันก็เรียงใหม่
+  // ไลบรารีใช้ค่าในไฟล์ตรง ๆ จึงหยุดทำงาน หรือวางลายเซ็นผิดที่และใหญ่จนทับหน้า
+  const { PDFName, PDFArray } = PDFLib,
+    ctx = doc.context;
+  doc.getPages().forEach(({ node }) =>
+    ['MediaBox', 'CropBox'].forEach((name) => {
+      const key = PDFName.of(name),
+        box = ctx.lookup(node.getInheritableAttribute(key)),
+        [x0, y0, x1, y1] = box instanceof PDFArray && box.size() === 4 ? box.asArray().map((x) => pdfNum(ctx.lookup(x))) : [];
+      if (x0 === x1 || y0 === y1) {
+        if (name === 'MediaBox') node.set(key, ctx.obj([0, 0, 612, 792]));
+      } else if (x0 > x1 || y0 > y1) node.set(key, ctx.obj([Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]));
+    }),
+  );
   return doc;
+}
+/* ชั้นในเอกสาร (Layers): ชั้นใดซ่อนอยู่จดไว้ที่หัวไฟล์ ไม่ได้ติดมากับหน้า ถ้าไม่ย้ายมาด้วย ของที่ซ่อนไว้จะโผล่ในไฟล์ใหม่
+ * ก่อนคัดลอกหน้าใส่เครื่องหมายไว้ที่ชั้นเดิม จึงรู้ว่าชั้นใดกลายเป็นวัตถุใด */
+const PDF_LAYER = 'PageToolsLayer';
+function pdfCopyLayers(out, ctx, from) {
+  const { PDFName, PDFDict, PDFArray, PDFRef, PDFString, PDFHexString } = PDFLib,
+    N = (k) => PDFName.of(k),
+    to = out.context,
+    now = new Map();
+  for (const [ref, o] of to.enumerateIndirectObjects()) {
+    const was = o instanceof PDFDict && o.get(N(PDF_LAYER));
+    if (!was) continue;
+    o.delete(N(PDF_LAYER));
+    now.set(was.asString(), ref);
+  }
+  if (!now.size) return;
+  const d = from.lookup(N('D')),
+    set = (k) => (d instanceof PDFDict ? d.lookup(N(k)) : null),
+    list = (a) => (a instanceof PDFArray ? a.asArray() : []),
+    move = (a) =>
+      list(a)
+        .map((r) => now.get(r.toString()))
+        .filter(Boolean),
+    order = (a, deep = 0) =>
+      list(a).flatMap((v) => {
+        const x = ctx.lookup(v);
+        if (now.has(v.toString())) return [now.get(v.toString())];
+        if (x instanceof PDFString || x instanceof PDFHexString) return [x];
+        const inner = deep < 20 ? order(x, deep + 1) : [];
+        return inner.some((i) => i instanceof PDFRef || i instanceof PDFArray) ? [to.obj(inner)] : [];
+      });
+  const all = move(from.lookup(N('OCGs'))),
+    on = new Set(move(set('ON')));
+  let props = out.catalog.lookup(N('OCProperties'));
+  if (!(props instanceof PDFDict)) out.catalog.set(N('OCProperties'), (props = to.obj({ OCGs: [], D: {} })));
+  const add = (dict, k, items) => {
+      const a = dict.lookup(N(k));
+      if (a instanceof PDFArray) items.forEach((v) => a.push(v));
+      else if (items.length) dict.set(N(k), to.obj(items));
+    },
+    D = props.lookup(N('D'));
+  add(props, 'OCGs', all);
+  add(D, 'OFF', set('BaseState') === N('OFF') ? all.filter((r) => !on.has(r)) : move(set('OFF')));
+  add(D, 'Order', order(set('Order')));
+  add(D, 'Locked', move(set('Locked')));
+  add(
+    D,
+    'RBGroups',
+    list(set('RBGroups'))
+      .map((v) => move(ctx.lookup(v)))
+      .filter((g) => g.length > 1),
+  );
+  // ชั้นที่เห็นเฉพาะตอนพิมพ์หรือเฉพาะบนจอ
+  add(
+    D,
+    'AS',
+    list(set('AS'))
+      .map((v) => ctx.lookup(v))
+      .filter((u) => u instanceof PDFDict && move(u.lookup(N('OCGs'))).length)
+      .map((u) => ({ Event: u.lookup(N('Event')), Category: list(u.lookup(N('Category'))), OCGs: move(u.lookup(N('OCGs'))) })),
+  );
 }
 /* คัดลอกหน้าไปไฟล์ใหม่ ใช้แทน copyPages ของ pdf-lib ซึ่งคัดลอกทุกอย่างที่หน้าอ้างถึง ผลคือ
  * หน้าอื่นที่มีลิงก์ถึงกันซ่อนติดไปด้วย ลิงก์ภายในไปไม่ถูกหน้า และช่องฟอร์มที่กรอกไว้หายเมื่อเปิดใน Chrome */
@@ -663,7 +740,7 @@ async function pdfCopyPages(out, src, indices) {
     else d.set(k, v);
   };
   const pageOf = (v) => (v instanceof PDFRef ? at.get(v.toString()) : undefined),
-    text = (v) => (v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : v instanceof PDFName ? v.decodeText() : null);
+    text = (v) => (v instanceof PDFString || v instanceof PDFHexString || v instanceof PDFName ? pdfHex(v).decodeText() : null);
   let names = null;
   const named = (key) => {
     // ปลายทางที่ตั้งชื่อไว้ในสารบัญของไฟล์
@@ -756,16 +833,24 @@ async function pdfCopyPages(out, src, indices) {
       }
     }
   };
+  const layers = src.catalog.lookup(N('OCProperties')),
+    groups = layers instanceof PDFDict && layers.lookup(N('OCGs'));
   let pages;
   try {
     indices.forEach((i) => {
       if (all[i].node.has(N('B'))) put(all[i].node, N('B'), undefined);
       annotsOf(all[i]).forEach(scan);
     });
+    if (groups instanceof PDFArray)
+      groups.asArray().forEach((r) => {
+        const g = ctx.lookup(r);
+        if (g instanceof PDFDict) put(g, N(PDF_LAYER), PDFString.of(r.toString()));
+      });
     pages = await out.copyPages(src, indices);
   } finally {
     while (undo.length) undo.pop()();
   }
+  if (groups instanceof PDFArray) pdfCopyLayers(out, ctx, layers);
   // ชี้ลิงก์ไปหน้าใหม่ และลงทะเบียนช่องฟอร์มในไฟล์ใหม่
   const to = out.context,
     newRef = new Map(indices.map((i, k) => [MARK + i, pages[k].ref])),
@@ -1061,7 +1146,7 @@ function compressColorSpace(d, cs, own = cs) {
       t = d.context.lookup(cs.get(3));
     if (!base || base.table || base.n > 3) return null;
     const table =
-      t instanceof PDFStream ? compressStreamBytes(t) : t instanceof PDFHexString || t instanceof PDFString ? t.asBytes() : null;
+      t instanceof PDFStream ? compressStreamBytes(t) : t instanceof PDFHexString || t instanceof PDFString ? pdfHex(t).asBytes() : null;
     return table ? { n: 1, table, base: base.n, space: base.space } : null;
   }
   return null;
@@ -1132,10 +1217,11 @@ function compressReadImage(stream) {
           one: one ^ (parms && parms.lookup(N('BlackIs1')) === PDFBool.True ? 1 : 0),
         });
       }
-      if (fs[0] !== 'FlateDecode' || (parms && num('Predictor') > 1)) return null;
-      const raw = PDFLib.decodePDFRawStream(stream).decode(),
-        row = Math.ceil(w / 8),
+      if (fs[0] !== 'FlateDecode' || num('Predictor') === 2) return null;
+      const row = Math.ceil(w / 8),
         bits = new Uint8Array(w * h);
+      let raw = PDFLib.decodePDFRawStream(stream).decode();
+      if (num('Predictor') >= 10) raw = compressPngUnpredict(raw, row, 1);
       if (raw.length < row * h) return null;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) bits[y * w + x] = ((raw[y * row + (x >> 3)] >> (7 - (x & 7))) & 1) ^ 1;
       return Object.assign(im, { type: 'bits', bytes: bits, one });
@@ -1572,20 +1658,21 @@ function compressPageCosts(doc) {
   });
 }
 
-// แปลงทุกหน้าเป็นภาพ หน้าใดที่ภาพใหญ่กว่าของเดิมจะคงของเดิมไว้
+// แปลงทุกหน้าเป็นภาพ หน้าใดที่ภาพใหญ่กว่าของเดิมจะคงของเดิมไว้ คืน null เมื่อถูกยกเลิก
 async function compressAsImages(pdfDoc, level, { srcBytes, grayscale = false, onProgress = () => {}, stats = {}, live = () => true } = {}) {
   const P = compressLevelOf(level === 'lossless' ? 'high' : level),
     src = await pdfLoad(srcBytes, { updateMetadata: false }),
     costs = compressPageCosts(src),
     out = await PDFLib.PDFDocument.create(),
-    total = pdfDoc.numPages;
-  stats.pagesTotal = total;
-  stats.pagesKeptOriginal = 0;
+    total = pdfDoc.numPages,
+    made = new Array(total).fill(null),
+    kept = [];
   for (let i = 0; i < total && live(); i++) {
     onProgress(i + 1, total);
     const page = await pdfDoc.getPage(i + 1),
       base = page.getViewport({ scale: 1 }),
-      scale = Math.min((P.layers ? 300 : P.photo) / 72, Math.sqrt(COMPRESS_MAX_CANVAS_PIXELS / (base.width * base.height))),
+      unit = page.userUnit || 1, // หน้าขนาดใหญ่มาก (โปสเตอร์) ใช้หน่วยที่ใหญ่กว่า 1/72 นิ้ว
+      scale = Math.min(((P.layers ? 300 : P.photo) / 72) * unit, Math.sqrt(COMPRESS_MAX_CANVAS_PIXELS / (base.width * base.height))),
       vp = page.getViewport({ scale }),
       canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.floor(vp.width));
@@ -1599,26 +1686,29 @@ async function compressAsImages(pdfDoc, level, { srcBytes, grayscale = false, on
       r = await imageWork({
         job: 'shrink',
         im: { type: 'rgba', bytes: c.getImageData(0, 0, w, h).data, w, h, n: 4 },
-        dpi: scale * 72,
+        dpi: (scale * 72) / unit,
         photo: P.photo,
         q: P.q,
         layers: P.layers || null,
         gray: grayscale,
       });
     canvas.width = canvas.height = 0;
-    if (!r || compressWeight(r) >= costs[i]) {
-      const [copy] = await out.copyPages(src, [i]);
-      out.addPage(copy);
-      stats.pagesKeptOriginal++;
-      continue;
-    }
-    const sheet = out.addPage([base.width, base.height]),
-      ref = out.context.register(compressXObject(out.context, r)),
-      name = sheet.node.newXObject('Im', ref);
-    sheet.node.addContentStream(
-      out.context.register(out.context.flateStream(`q ${base.width} 0 0 ${base.height} 0 0 cm ${name.toString()} Do Q`)),
-    );
+    if (!r || compressWeight(r) >= costs[i]) kept.push(i);
+    else made[i] = { ref: out.context.register(compressXObject(out.context, r)), w: base.width, h: base.height, unit };
   }
+  if (!live()) return null;
+  stats.pagesTotal = total;
+  stats.pagesKeptOriginal = kept.length;
+  // หน้าที่คงของเดิมคัดลอกพร้อมกันครั้งเดียว ช่องฟอร์มและลิงก์จึงยังใช้ได้ และฟอนต์ที่ใช้ร่วมกันไม่ซ้ำ
+  const copies = kept.length ? await pdfCopyPages(out, src, kept) : [];
+  for (const m of made) {
+    const sheet = out.addPage(m ? [m.w, m.h] : copies.shift());
+    if (!m) continue;
+    const name = sheet.node.newXObject('Im', m.ref);
+    if (m.unit !== 1) sheet.node.set(PDFLib.PDFName.of('UserUnit'), PDFLib.PDFNumber.of(m.unit));
+    sheet.node.addContentStream(out.context.register(out.context.flateStream(`q ${m.w} 0 0 ${m.h} 0 0 cm ${name.toString()} Do Q`)));
+  }
+  if (kept.length) pdfDedupeObjects(out);
   return out.save({ useObjectStreams: true });
 }
 
@@ -1663,6 +1753,7 @@ async function compressPdfBytes({
     pdfDedupeObjects(doc);
     out = await doc.save({ useObjectStreams: true, addDefaultPage: false });
   }
+  if (!out) return null;
   if (out.length >= input.length) {
     stats.keptOriginalFile = true;
     return input;

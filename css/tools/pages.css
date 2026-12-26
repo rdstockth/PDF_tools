@@ -115,7 +115,8 @@
 .split-range-input::placeholder {
   font-weight: 400;
 }
-.split-range-input.is-invalid {
+.split-range-input.is-invalid,
+.sentence input.is-invalid {
   border-color: var(--bad);
 }
 

@@ -92,9 +92,11 @@ const codePixels = (c) => {
 function codePay(text) {
   // QR รับเงินมาตรฐาน EMV (พร้อมเพย์)
   if (!/^000201/.test(text) || !/6304[0-9A-F]{4}$/i.test(text)) return null;
+  // รหัสตรวจสอบคิดจากไบต์ UTF-8 ชื่อผู้รับที่เป็นภาษาไทยจึงตรงด้วย
+  const bytes = qrBytes(text);
   let crc = 0xffff;
-  for (let i = 0; i < text.length - 4; i++) {
-    crc ^= text.charCodeAt(i) << 8;
+  for (let i = 0; i < bytes.length - 4; i++) {
+    crc ^= bytes.charCodeAt(i) << 8;
     for (let k = 0; k < 8; k++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
   }
   if (crc !== parseInt(text.slice(-4), 16)) return null;
@@ -125,7 +127,8 @@ function codePay(text) {
   return { kind: thai ? 'QR พร้อมเพย์' : 'QR รับเงิน', rows };
 }
 function codeMeaning(text) {
-  const plain = (s) => s.replace(/\\(.)/g, '$1');
+  const plain = (s) => s.replace(/\\(.)/g, '$1'),
+    parts = (s) => plain(s.replace(/\\.|;+/g, (t) => (t[0] === '\\' ? t : ' '))).trim(); // ; ที่คั่นส่วนเป็นเว้นวรรค ส่วน \; เป็นตัวอักษรจริง
   let m;
   if (/^(https?:\/\/|www\.)[^\s]+$/i.test(text)) {
     try {
@@ -137,7 +140,7 @@ function codeMeaning(text) {
   }
   if (/^WIFI:/i.test(text)) {
     const f = {};
-    for (const x of text.slice(5).matchAll(/([A-Z]+):((?:\\.|[^;\\])*);/gi)) f[x[1].toUpperCase()] = plain(x[2]);
+    for (const x of text.slice(5).matchAll(/([A-Z]+):((?:\\.|[^;\\])*)(?:;|$)/gi)) f[x[1].toUpperCase()] = plain(x[2]);
     if (f.S)
       return {
         kind: 'Wi-Fi',
@@ -172,7 +175,7 @@ function codeMeaning(text) {
     ])
       for (const l of lines) {
         const x = new RegExp(`^${tag}(?:;[^:]*)?:(.+)$`, 'i').exec(l);
-        if (x) rows.push([name, plain(x[1]).replace(/;+/g, ' ').trim()]);
+        if (x) rows.push([name, parts(x[1])]);
       }
     if (rows.length) return { kind: 'รายชื่อติดต่อ', rows };
   }
@@ -187,7 +190,7 @@ function codeSync() {
     any = codeState.shots.length || codeState.list.length || codeState.busy || codeState.cam;
   qrTab.dataset.mode = qrMode.value;
   qrTab.dataset.loaded = reading && !any ? '0' : '1';
-  qr$('clearBtn').hidden = reading ? !any : !qrData() && !qrState.logo;
+  qr$('clearBtn').hidden = reading ? !any : !qrFilled() && !qrState.logo;
   qrTabBtn.classList.toggle('has-file', !!(codeState.list.length || qrData()));
   qr$('copyAllBtn').disabled = !codeState.list.length;
   qr$('cameraBtn').hidden = !!codeState.cam;
@@ -210,7 +213,7 @@ function codeItemHtml(c) {
   const body = m.rows
     ? `<dl>${m.rows.map(([k, v]) => `<dt>${k}</dt><dd${v === 'ไม่มีรหัสผ่าน' ? '' : ' data-i18n-ignore'}>${escapeHtml(v)}</dd>`).join('')}</dl>`
     : `<div class="code-text" data-i18n-ignore>${escapeHtml(c.text)}</div>`;
-  return `<article class="code-item" data-n="${c.n}"><header><span class="flag">${c.n}</span><strong>${m.kind || escapeHtml(CODE_NAMES[c.format] || c.format)}</strong><small data-i18n-ignore>${escapeHtml(c.from)}</small></header>${body}${c.sure ? '' : '<p class="code-doubt">ภาพไม่ชัด เทียบกับเลขใต้แท่งก่อนใช้</p>'}<div class="chip-row"><button type="button" class="chip" data-copy="${escapeAttr(copy[0])}">${ic('copy')}${copy[1]}</button>${m.link ? `<a class="chip" href="${escapeAttr(m.link[0])}" target="_blank" rel="noopener noreferrer" data-pdf-preview-bypass="1">${ic('external-link')}${m.link[1]}</a>` : ''}</div></article>`;
+  return `<article class="code-item" data-n="${c.n}"><header><span class="flag">${c.n}</span><strong>${m.kind || escapeHtml(CODE_NAMES[c.format] || c.format)}</strong><small${c.from === 'กล้อง' ? '' : ' data-i18n-ignore'}>${escapeHtml(c.from)}</small></header>${body}${c.sure ? '' : '<p class="code-doubt">ภาพไม่ชัด เทียบกับเลขใต้แท่งก่อนใช้</p>'}<div class="chip-row"><button type="button" class="chip" data-copy="${escapeAttr(copy[0])}">${ic('copy')}${copy[1]}</button>${m.link ? `<a class="chip" href="${escapeAttr(m.link[0])}" target="_blank" rel="noopener noreferrer" data-pdf-preview-bypass="1">${ic('external-link')}${m.link[1]}</a>` : ''}</div></article>`;
 }
 function codeAdd(r, from) {
   // คืนเลขของรายการ ค่าที่ซ้ำใช้เลขเดิม
@@ -302,9 +305,10 @@ async function codeFiles(fileList) {
       const f = files[i],
         of = files.length > 1 ? ` ${i + 1}/${files.length}` : '';
       say(`กำลังอ่านไฟล์${of}...`);
+      let pdf = null;
       try {
         if (isPdfFile(f)) {
-          const pdf = await pdfOpen(await f.arrayBuffer());
+          pdf = await pdfOpen(await f.arrayBuffer());
           let seen = 0,
             first = null;
           for (let p = 1; p <= pdf.numPages && live(); p++) {
@@ -337,7 +341,6 @@ async function codeFiles(fileList) {
             codeShot(first, f.name, []);
             codeState.missed++;
           }
-          pdf.destroy();
         } else {
           const url = URL.createObjectURL(f);
           let img;
@@ -358,6 +361,8 @@ async function codeFiles(fileList) {
         if (e.message === 'code library') throw e;
         console.warn(e);
         broken = isPdfFile(f) ? loadErrorText(e) : 'เปิดภาพนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG';
+      } finally {
+        pdfClose(pdf); // หยุดกลางคันก็ปิดด้วย
       }
       codeSync();
     }

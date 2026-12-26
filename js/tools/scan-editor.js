@@ -1,8 +1,9 @@
 // สแกนเอกสาร: หน้าต่างปรับมุม ดูผลลัพธ์ และสร้าง PDF
 // ---------- หน้าต่างปรับมุมและสี ----------
 const scanEd = {
-  at: -1,
-  saved: null,
+  it: null, // หน้าที่กำลังปรับ
+  saved: null, // ค่าก่อนเปิดหน้าต่าง
+  run: 0, // เพิ่มเมื่อกดยกเลิก
   wait: false,
   again: false,
   drag: null,
@@ -12,6 +13,8 @@ const scanEd = {
   big: null,
   bigKey: '',
   idle: 0,
+  wake: null,
+  nudge: null, // หน้าที่เพิ่งขยับมุมด้วยลูกศร
 };
 const scanEditorOverlay = se('Overlay'),
   scanStage = se('Stage'),
@@ -31,23 +34,32 @@ const SCAN_WHOLE = [
   [1, 1],
   [0, 1],
 ];
-const scanNow = () => scanState.items[scanEd.at];
+const scanNow = () => scanEd.it;
+const scanCorners = (it) => JSON.stringify([it.edit.quad, it.edit.curves]);
 function scanOpenEditor(i) {
   scanEd.saved = new Map(scanState.items.map((it) => [it, JSON.stringify(it.edit)]));
   scanEditorOverlay.hidden = false;
   scanShowPage(i);
 }
+// เลขหน้าและปุ่มเปลี่ยนหน้า กดได้เมื่อภาพของหน้านั้นโหลดเสร็จแล้ว
+function scanPageBar() {
+  const { items } = scanState,
+    i = items.indexOf(scanEd.it);
+  if (i < 0) return;
+  se('Title').textContent = items.length > 1 ? `ปรับหน้า ${i + 1} จาก ${items.length}` : 'ปรับหน้านี้';
+  se('Prev').disabled = !items[i - 1]?.thumb;
+  se('Next').disabled = !items[i + 1]?.thumb;
+  se('Prev').hidden = se('Next').hidden = items.length < 2;
+}
 function scanShowPage(i) {
   const it = scanState.items[i];
   if (!it || !it.thumb) return;
-  scanEd.at = i;
+  scanSettle();
+  scanEd.it = it;
   scanDropSharp();
   scanEd.zoom = 1;
   scanBig.scrollTop = scanBig.scrollLeft = 0;
-  se('Title').textContent = scanState.items.length > 1 ? `ปรับหน้า ${i + 1} จาก ${scanState.items.length}` : 'ปรับหน้านี้';
-  se('Prev').disabled = i === 0;
-  se('Next').disabled = i === scanState.items.length - 1;
-  se('Prev').hidden = se('Next').hidden = scanState.items.length < 2;
+  scanPageBar();
   scanEdCanvas.width = it.thumb.width;
   scanEdCanvas.height = it.thumb.height;
   scanEdCanvas.getContext('2d').drawImage(it.thumb, 0, 0);
@@ -92,6 +104,7 @@ function scanLines() {
 // ---------- ดูผลลัพธ์ภาพใหญ่ ----------
 function scanDropSharp() {
   clearTimeout(scanEd.idle);
+  scanEd.wake?.(); // scanLive อาจรอตัวจับเวลานี้อยู่ ถ้าไม่ปลุก ภาพผลลัพธ์จะค้างไปตลอด
   scanFree(scanEd.src);
   scanFree(scanEd.big);
   scanEd.src = scanEd.big = null;
@@ -177,6 +190,7 @@ async function scanLive() {
       scanShowOut(c);
       scanBigDraw();
       await new Promise((ok) => {
+        scanEd.wake = ok;
         scanEd.idle = setTimeout(ok, 250);
       });
       if (scanEd.again || scanNow() !== it) continue;
@@ -255,7 +269,7 @@ function scanMovePin(k, dx, dy, { from, bent }) {
   // ขอบที่โค้งอยู่แล้วขยับตามมุมที่ลาก
   const shift = q.map((v, i) => [v[0] - from[i][0], v[1] - from[i][1]]);
   it.edit.quad = q;
-  it.edit.found = true;
+  it.edit.found = it.edit.own = true;
   it.edit.curves =
     bent &&
     bent.map((s, z) => {
@@ -267,19 +281,43 @@ function scanMovePin(k, dx, dy, { from, bent }) {
   scanLines();
   scanLive();
 }
-// ปล่อยมุมแล้ว ขอบแต่ละด้านจะโค้งตามกระดาษให้เอง โดยมุมอยู่ตรงที่วางไว้
-async function scanCling() {
-  const it = scanNow();
-  if (!it || !it.edit.quad) return;
-  const now = () => JSON.stringify([it.edit.quad, it.edit.curves]),
-    was = now(),
-    r = await imageWork({ job: 'find', im: scanPixels(it.thumb), from: it.edit.quad, bent: it.edit.curves }).catch(() => null);
-  if (!r || !r.curves || scanEd.drag || now() !== was) return;
-  it.edit.curves = r.curves;
+// งานหาขอบที่ยังไม่เสร็จของหน้านั้น กดสร้าง PDF ทันทีจะรอให้ครบก่อน
+function scanHold(it, work) {
+  it.jobs = (it.jobs || 0) + 1;
+  it.ready = Promise.all([it.ready, work]).finally(() => it.jobs--);
+}
+// ผลที่มาช้ากว่าการปิดหน้าต่าง: ยกเลิกไปแล้วไม่ใช้ ตกลงไปแล้วยังใช้ได้และวาดการ์ดให้ตรงกัน
+function scanLate(it, run, change) {
+  if (it.gone || run !== scanEd.run) return;
+  Object.assign(it.edit, change, { own: true });
   if (scanNow() === it) {
     scanLines();
     scanLive();
+  } else if (scanEditorOverlay.hidden) {
+    scanResult.hidden = true;
+    scanPaint(it);
   }
+}
+// ปล่อยมุมแล้ว ขอบแต่ละด้านจะโค้งตามกระดาษให้เอง โดยมุมอยู่ตรงที่วางไว้
+function scanCling(it) {
+  if (!it || !it.thumb || !it.edit.quad) return;
+  const { run } = scanEd,
+    was = scanCorners(it);
+  scanHold(
+    it,
+    imageWork({ job: 'find', im: scanPixels(it.thumb), from: it.edit.quad, bent: it.edit.curves })
+      .then((r) => {
+        if (r?.curves && !(scanEd.drag && scanNow() === it) && scanCorners(it) === was) scanLate(it, run, { curves: r.curves });
+      })
+      .catch(console.warn),
+  );
+}
+// ขยับมุมด้วยลูกศร รอให้หยุดก่อนจึงหาขอบโค้ง เปลี่ยนหน้าหรือกดตกลงก่อนก็หาให้ทันที
+function scanSettle() {
+  clearTimeout(scanEd.later);
+  const it = scanEd.nudge;
+  scanEd.nudge = null;
+  scanCling(it);
 }
 function scanShowLoupe(k) {
   const it = scanNow(),
@@ -337,7 +375,7 @@ scanStage.querySelectorAll('.pin').forEach((b, k) => {
       const moved = scanEd.drag.moved;
       scanEd.drag = null;
       scanLoupe.hidden = true;
-      if (moved) scanCling();
+      if (moved) scanCling(scanNow());
     }),
   );
   b.addEventListener('keydown', (e) => {
@@ -347,11 +385,14 @@ scanStage.querySelectorAll('.pin').forEach((b, k) => {
     const s = e.shiftKey ? 0.02 : 0.004;
     scanMovePin(k, d[0] * s, d[1] * s, scanGrip());
     clearTimeout(scanEd.later);
-    scanEd.later = setTimeout(scanCling, 500);
+    scanEd.nudge = scanNow();
+    scanEd.later = setTimeout(scanSettle, 500);
   });
 });
-se('Auto').addEventListener('click', async () => {
-  const it = scanNow(),
+se('Auto').addEventListener('click', () => scanHold(scanNow(), scanAuto(scanNow())));
+async function scanAuto(it) {
+  const { run } = scanEd,
+    was = scanCorners(it),
     b = se('Auto');
   b.disabled = true;
   try {
@@ -360,38 +401,34 @@ se('Auto').addEventListener('click', async () => {
     img.src = '';
     const r = await scanFind(big, { force: true });
     scanFree(big);
-    if (r.quad) {
-      it.edit.quad = r.quad;
-      it.edit.curves = r.curves;
-      it.edit.found = true;
-      if (scanNow() === it) {
-        scanLines();
-        scanLive();
-      }
-    } else showToast('ไม่พบขอบกระดาษ ลากมุมเองได้เลย');
+    if (scanCorners(it) !== was) return; // ลากมุมเองไประหว่างหา
+    if (r.quad) scanLate(it, run, { quad: r.quad, curves: r.curves, found: true });
+    else if (scanNow() === it) showToast('ไม่พบขอบกระดาษ ลากมุมเองได้เลย');
   } catch (err) {
     console.warn(err);
-    showToast('หาขอบกระดาษไม่สำเร็จ ลากมุมเองได้เลย', 'error');
+    if (scanNow() === it) showToast('หาขอบกระดาษไม่สำเร็จ ลากมุมเองได้เลย', 'error');
   } finally {
     b.disabled = false;
-    scanUpdateUI();
   }
-});
+}
 se('Whole').addEventListener('click', () => {
   const e = scanNow().edit;
   e.quad = null;
   e.curves = null;
   e.found = false;
+  e.own = true;
   scanLines();
   scanLive();
 });
 se('Rotate').addEventListener('click', () => {
   const e = scanNow().edit;
   e.turn = (e.turn + 90) % 360;
+  e.turned = true;
   scanLive();
 });
-se('Prev').addEventListener('click', () => scanShowPage(scanEd.at - 1));
-se('Next').addEventListener('click', () => scanShowPage(scanEd.at + 1));
+const scanGo = (step) => scanShowPage(scanState.items.indexOf(scanEd.it) + step);
+se('Prev').addEventListener('click', () => scanGo(-1));
+se('Next').addEventListener('click', () => scanGo(1));
 scanEdLook.addEventListener('change', () => {
   scanNow().edit.look = scanEdLook.value;
   se('InkRow').hidden = scanEdLook.value === 'photo';
@@ -405,18 +442,21 @@ function scanCloseEditor(keep) {
   if (scanEditorOverlay.hidden) return;
   scanEditorOverlay.hidden = true;
   scanLoupe.hidden = true;
-  if (!keep)
+  if (!keep) {
+    scanEd.run++;
+    scanEd.nudge = null;
     scanEd.saved.forEach((was, it) => {
       it.edit = JSON.parse(was);
     });
-  else if ([...scanEd.saved].some(([it, was]) => JSON.stringify(it.edit) !== was)) scanResult.hidden = true;
-  const at = scanEd.at;
-  scanEd.at = -1;
+  } else if ([...scanEd.saved].some(([it, was]) => JSON.stringify(it.edit) !== was)) scanResult.hidden = true;
+  scanSettle();
+  const { it } = scanEd;
+  scanEd.it = scanEd.saved = null;
   scanDropSharp();
   scanFree(scanEd.rough);
   scanEd.rough = null;
   scanState.items.forEach(scanPaint);
-  scanState.items[at]?.card?.focus({ preventScroll: true });
+  it?.card?.focus({ preventScroll: true });
 }
 se('ApplyBtn').addEventListener('click', () => scanCloseEditor(true));
 se('CancelBtn').addEventListener('click', () => scanCloseEditor(false));
@@ -458,7 +498,7 @@ scanCreateBtn.addEventListener('click', async () => {
   if (scanState.busy) {
     scanState.run++;
     scanState.busy = false;
-    if (scanText.checked) ocrKillPool();
+    ocrKillPool('scan');
     scanProgress.style.display = 'none';
     scanUpdateUI();
     scanSharpen();
@@ -473,12 +513,13 @@ scanCreateBtn.addEventListener('click', async () => {
   scanProgressBar.style.width = '0';
   scanUpdateUI();
   try {
-    if (scanState.items.some((it) => it.finding)) {
+    if (scanState.items.some((it) => it.finding || it.jobs)) {
       scanStatus.textContent = 'กำลังหาขอบกระดาษ...';
       await Promise.all(scanState.items.map((it) => it.ready));
       if (!live()) return;
     }
-    const items = scanState.items.slice(),
+    // ใช้ค่าของแต่ละหน้าตอนกดสร้าง ผลหามุมที่มาช้าจึงไม่ทำให้บางหน้าต่างไป
+    const items = scanState.items.map((it) => ({ url: it.url, edit: JSON.parse(JSON.stringify(it.edit)) })),
       n = items.length;
     if (!n) {
       scanState.busy = false;
@@ -498,9 +539,15 @@ scanCreateBtn.addEventListener('click', async () => {
     };
     tell();
     if (withText) {
-      [reader] = await ocrReaders(1, false, (t, f) => {
-        if (live()) scanStatus.textContent = `ดาวน์โหลดตัวอ่านครั้งแรก ${Math.round((f || 0) * 100)}%`;
-      });
+      [reader] = await ocrReaders(
+        'scan',
+        1,
+        false,
+        (t, f) => {
+          if (live()) scanStatus.textContent = `ดาวน์โหลดตัวอ่านครั้งแรก ${Math.round((f || 0) * 100)}%`;
+        },
+        live,
+      );
       if (!live()) return;
       tell();
     }
@@ -591,11 +638,15 @@ scanCreateBtn.addEventListener('click', async () => {
     scanStatus.textContent = '✕ สร้าง PDF ไม่สำเร็จ: ' + err.message;
     showToast('สร้าง Scan to PDF ไม่สำเร็จ', 'error');
   } finally {
-    if (live()) scanProgress.style.display = 'none';
+    if (live()) {
+      scanProgress.style.display = 'none';
+      if (withText) ocrRestPool('scan');
+    }
     if (!scanState.busy) scanSharpen();
   }
 });
 scanDropZone.addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return; // การ์ดที่ลากเรียงลำดับผ่านมา ไม่ใช่ไฟล์จากเครื่อง
   e.preventDefault();
   scanDropZone.classList.add('dragover');
 });

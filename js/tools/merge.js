@@ -48,6 +48,13 @@ mergeCompressEnabled.addEventListener('change', () => {
   document.getElementById('merge-compress-' + k).addEventListener('change', () => mergeUpdateUI()),
 );
 
+// เอาไฟล์ออก: ลบทุกอย่างที่จำไว้ของไฟล์นั้นและปิดตัวอ่าน
+function mergeForget(file) {
+  pdfClose(mergeState.pdfDocs.get(file));
+  ['pdfDocs', 'selectedPages', 'pageCounts', 'rotations', 'failed', 'expandedFiles', 'checkedFiles'].forEach((k) =>
+    mergeState[k].delete(file),
+  );
+}
 // ใช้เทียบว่าไฟล์ที่รวมไว้ยังตรงกับรายการปัจจุบันหรือไม่
 function mergeKey() {
   return (
@@ -104,6 +111,20 @@ function mergeUpdateUI() {
   mergeCollapseAllBtn.hidden = !allOpen;
 }
 
+// แถบความคืบหน้าของการโหลด เพิ่มไฟล์ซ้อนกันหลายชุดก็นับรวมกันจนไฟล์สุดท้ายเสร็จ
+const mergeLoads = { done: 0, total: 0, timer: 0 };
+function mergeShowLoads() {
+  const { done, total } = mergeLoads;
+  clearTimeout(mergeLoads.timer);
+  mergeLoadProgress.hidden = false;
+  mergeLoadProgressBar.style.width = `${(done / total) * 100}%`;
+  mergeLoadProgressText.textContent = `อ่านข้อมูลแล้ว ${done}/${total} ไฟล์`;
+  if (done < total) return;
+  mergeLoads.done = mergeLoads.total = 0;
+  mergeLoads.timer = setTimeout(() => {
+    mergeLoadProgress.hidden = true;
+  }, 500);
+}
 async function mergeAddFiles(fileList) {
   const incoming = Array.from(fileList).filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
   const existing = new Set(mergeState.files.map((f) => `${f.name}|${f.size}|${f.lastModified}`));
@@ -116,9 +137,8 @@ async function mergeAddFiles(fileList) {
   pdfFiles.forEach((f) => mergeState.files.push(f));
   mergeSortSelect.value = 'manual';
   mergeRenderPreviews();
-  mergeLoadProgress.hidden = false;
-  let done = 0;
-  const total = pdfFiles.length;
+  mergeLoads.total += pdfFiles.length;
+  mergeShowLoads();
   const loadOne = (file) =>
     new Promise((resolve) =>
       loadPdfForPreview(file, (err, pdfDoc) => {
@@ -133,8 +153,8 @@ async function mergeAddFiles(fileList) {
           mergeState.selectedPages.set(file, []);
           mergeState.pageCounts.set(file, 0);
           mergeState.rotations.set(file, []);
-        } else if (!mergeState.files.includes(file)) {
-          pdfDoc.destroy();
+        } else if (!mergeState.files.includes(file) || mergeState.pdfDocs.has(file)) {
+          pdfClose(pdfDoc);
           resolve();
           return;
         } else {
@@ -144,25 +164,25 @@ async function mergeAddFiles(fileList) {
           mergeState.selectedPages.set(file, Array(count).fill(true));
           mergeState.rotations.set(file, Array(count).fill(0));
         }
-        done++;
-        mergeLoadProgressBar.style.width = `${(done / total) * 100}%`;
-        mergeLoadProgressText.textContent = `อ่านข้อมูลแล้ว ${done}/${total} ไฟล์`;
         mergeRenderPreviews();
         resolve();
       }),
     );
   const queue = [...pdfFiles];
   const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
-    while (queue.length) await loadOne(queue.shift());
+    while (queue.length) {
+      const file = queue.shift();
+      if (mergeState.files.includes(file)) await loadOne(file); // ไฟล์ที่ถูกเอาออกก่อนถึงคิวไม่ต้องเปิด
+      mergeLoads.done++;
+      mergeShowLoads();
+    }
   });
   await Promise.all(workers);
-  setTimeout(() => {
-    mergeLoadProgress.hidden = true;
-  }, 500);
   if (incoming.length !== pdfFiles.length) showToast(`ข้ามไฟล์ซ้ำ ${incoming.length - pdfFiles.length} ไฟล์`, 'success');
 }
 
 function mergeRenderPreviews() {
+  mergeDragIndex = null; // การ์ดที่กำลังลากถูกวาดใหม่ เบราว์เซอร์จะไม่แจ้งว่าปล่อยแล้ว
   mergePreviewContainer.innerHTML = '';
   const q = mergeState.search.toLowerCase(),
     total = mergeState.files.length;
@@ -257,11 +277,11 @@ async function mergeRefreshPageThumbnail(fileIndex, pageIndex) {
   const pageNum = pageIndex + 1;
   const pageItem = document.querySelector(`#merge-pages-${fileIndex} .page-item[data-page-index="${pageIndex}"]`);
   if (!pageItem) return;
+  const label = pageItem.querySelector('.page-label');
+  if (label) label.textContent = `หน้า ${pageNum}` + (angle ? ` · หมุน ${angle}°` : '');
   const newCanvas = await renderPageThumbnail(pdfDoc, pageNum, 0.3, angle);
   if (angle !== (rotations[pageIndex] || 0)) return; // หมุนต่อไปแล้ว ภาพขององศาล่าสุดกำลังมา
-  const label = pageItem.querySelector('.page-label');
   if (newCanvas) putThumbnail(pageItem, newCanvas, label);
-  if (label) label.textContent = `หน้า ${pageNum}` + (angle ? ` · หมุน ${angle}°` : '');
 }
 
 function mergeApplySelectionToAllFiles(mode) {
@@ -287,6 +307,7 @@ mergeGlobalSelectEvenBtn.addEventListener('click', () => mergeApplySelectionToAl
 mergeGlobalSelectOddBtn.addEventListener('click', () => mergeApplySelectionToAllFiles('odd'));
 
 mergeDropZone.addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return; // การ์ดที่ลากเรียงลำดับผ่านมา ไม่ใช่ไฟล์จากเครื่อง
   e.preventDefault();
   mergeDropZone.classList.add('dragover');
 });
@@ -356,7 +377,7 @@ mergePreviewContainer.addEventListener('keydown', (e) => {
   mergePreviewContainer.querySelector(`.grip[data-index="${to}"]`)?.focus();
 });
 
-mergePreviewContainer.addEventListener('click', async (e) => {
+mergePreviewContainer.addEventListener('click', (e) => {
   const rotateBtn = e.target.closest('button[data-rotate]');
   if (rotateBtn) {
     const fileIndex = parseInt(rotateBtn.dataset.fileIndex, 10);
@@ -367,8 +388,8 @@ mergePreviewContainer.addEventListener('click', async (e) => {
     if (!rot) return;
     const dir = rotateBtn.dataset.rotate === 'cw' ? 90 : -90;
     rot[pageIndex] = (((rot[pageIndex] + dir) % 360) + 360) % 360;
-    await mergeRefreshPageThumbnail(fileIndex, pageIndex);
-    mergeUpdateUI();
+    mergeUpdateUI(); // ผลที่รวมไว้ไม่ตรงแล้ว ซ่อนทันทีไม่ต้องรอภาพย่อ
+    mergeRefreshPageThumbnail(fileIndex, pageIndex);
     return;
   }
   const btn = e.target.closest('button');
@@ -390,14 +411,7 @@ mergePreviewContainer.addEventListener('click', async (e) => {
     else mergeState.expandedFiles.add(file);
     mergeRenderPreviews();
   } else if (action === 'remove') {
-    const removed = mergeState.files.splice(index, 1)[0];
-    mergeState.pdfDocs.delete(removed);
-    mergeState.selectedPages.delete(removed);
-    mergeState.pageCounts.delete(removed);
-    mergeState.rotations.delete(removed);
-    mergeState.failed.delete(removed);
-    mergeState.expandedFiles.delete(removed);
-    mergeState.checkedFiles.delete(removed);
+    mergeForget(mergeState.files.splice(index, 1)[0]);
     mergeRenderPreviews();
   } else if (action === 'select-all') {
     const sel = mergeState.selectedPages.get(mergeState.files[index]);
@@ -479,16 +493,9 @@ mergeClearBtn.addEventListener('click', async () => {
     });
     if (!ok) return;
   }
-  mergeState.files = [];
-  mergeState.expandedFiles.clear();
-  mergeState.checkedFiles.clear();
+  mergeState.files.splice(0).forEach(mergeForget);
   mergeState.search = '';
   if (mergeSearchInput) mergeSearchInput.value = '';
-  mergeState.pdfDocs.clear();
-  mergeState.selectedPages.clear();
-  mergeState.pageCounts.clear();
-  mergeState.rotations.clear();
-  mergeState.failed.clear();
   mergeState.resultKey = null;
   if (mergeState.lastDownloadUrl) {
     URL.revokeObjectURL(mergeState.lastDownloadUrl);

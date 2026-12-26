@@ -7,7 +7,7 @@ const splitState = {
   outputCount: 2,
   groups: [],
   active: 0,
-  lastPage: null,
+  anchor: null, // { group, page } หน้าที่คลิกล่าสุด Shift + คลิก เลือกช่วงจากหน้านี้
   downloadUrls: [],
   mode: 'pick',
   busy: false,
@@ -103,9 +103,14 @@ function splitGroupPages(group) {
   });
   return out;
 }
-function splitCreateEmptyGroup(index) {
+function splitCreateEmptyGroup(index, others = []) {
+  // ลบไฟล์กลางรายการแล้วเพิ่มใหม่ ชื่อที่ตั้งให้ต้องไม่ซ้ำกับที่มีอยู่
+  const used = new Set(others.map((g) => g.name.toLowerCase())),
+    name = (n) => `${baseName(splitState.file)}_${n}.pdf`;
+  let n = index + 1;
+  while (used.has(name(n).toLowerCase())) n++;
   return {
-    name: `${baseName(splitState.file)}_${index + 1}.pdf`,
+    name: name(n),
     selectedPages: Array(splitState.pageCount).fill(false),
     rangeText: '',
     rangeError: '',
@@ -123,14 +128,34 @@ function splitSetOutputCount(rawCount) {
   if (!splitState.file) return;
   const count = Math.max(1, Math.min(SPLIT_MAX_OUTPUTS, parseInt(rawCount, 10) || 1));
   splitState.outputCount = count;
-  splitOutputCountInput.value = String(count);
+  splitShowOutputCount();
   const current = splitState.groups.slice(0, count);
-  while (current.length < count) current.push(splitCreateEmptyGroup(current.length));
+  while (current.length < count) current.push(splitCreateEmptyGroup(current.length, current));
   current.forEach((group, index) => {
     if (!Array.isArray(group.selectedPages) || group.selectedPages.length !== splitState.pageCount)
       group.selectedPages = Array(splitState.pageCount).fill(false);
   });
   splitState.groups = current;
+  splitRenderOutputGroups();
+  splitUpdateUI();
+}
+// เขียนค่าเฉพาะเมื่อต่างจากที่พิมพ์ไว้ ไม่อย่างนั้นเคอร์เซอร์กระโดดและ 2.5 กลายเป็น 52
+function splitShowOutputCount() {
+  if (splitOutputCountInput.value !== String(splitState.outputCount)) splitOutputCountInput.value = String(splitState.outputCount);
+}
+// จำนวนเต็มที่กรอกในช่อง หรือ null ถ้าว่าง ศูนย์ ติดลบ หรือมีทศนิยม
+function splitTypedCount(input) {
+  return /^\d+$/.test(input.value) && +input.value >= 1 ? +input.value : null;
+}
+function splitCountError() {
+  if (splitState.mode === 'every' && !splitTypedCount(splitEveryNInput)) return 'จำนวนหน้าต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป';
+  if (splitState.mode === 'even' && !splitTypedCount(splitOutputCountInput)) return 'จำนวนไฟล์ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป';
+  return '';
+}
+// จำนวนที่กรอกใช้ไม่ได้ ไม่เดาค่าให้และไม่ใช้ที่แบ่งไว้เดิม
+function splitDropGroups() {
+  splitState.groups = [splitCreateEmptyGroup(0)];
+  splitState.outputCount = 1;
   splitRenderOutputGroups();
   splitUpdateUI();
 }
@@ -141,7 +166,7 @@ function splitReplaceGroups(pageLists) {
     return g;
   });
   splitState.outputCount = splitState.groups.length;
-  splitOutputCountInput.value = String(splitState.outputCount);
+  splitShowOutputCount();
   splitRenderOutputGroups();
   splitUpdateUI();
 }
@@ -196,10 +221,10 @@ function splitTogglePage(pageNum, shift) {
   const group = splitState.groups[splitState.active];
   if (!group) return;
   const value = !group.selectedPages[pageNum - 1];
-  const [a, b] =
-    shift && splitState.lastPage ? [Math.min(splitState.lastPage, pageNum), Math.max(splitState.lastPage, pageNum)] : [pageNum, pageNum];
-  for (let p = a; p <= b; p++) group.selectedPages[p - 1] = value;
-  splitState.lastPage = pageNum;
+  // หน้าที่คลิกไว้ในไฟล์ปลายทางอื่นไม่ใช่จุดเริ่มของช่วงนี้
+  const from = shift && splitState.anchor?.group === group ? splitState.anchor.page : pageNum;
+  for (let p = Math.min(from, pageNum); p <= Math.max(from, pageNum); p++) group.selectedPages[p - 1] = value;
+  splitState.anchor = { group, page: pageNum };
   splitSetGroupPages(group, splitGroupPages(group));
   splitRefreshCard(splitState.active);
   splitUpdateUI();
@@ -221,9 +246,16 @@ function splitUpdateUI() {
   const fresh = splitState.resultKey != null && splitState.resultKey === splitKey();
   splitResults.hidden = !fresh;
   splitExtractBtn.disabled = !hasFile || splitState.busy || (!single && (!groups.length || empty.length > 0 || bad.length > 0));
-  const auto = hasFile && splitState.mode !== 'pick';
+  const auto = hasFile && splitState.mode !== 'pick',
+    countError = splitCountError();
+  [splitEveryNInput, splitOutputCountInput].forEach((input) => {
+    const wrong = hasFile && !!countError && input.closest('[data-mode]').dataset.mode === splitState.mode;
+    input.classList.toggle('is-invalid', wrong);
+    input.setAttribute('aria-invalid', String(wrong));
+  });
   splitSummary.hidden = !auto;
-  if (auto) {
+  if (auto && countError) splitSummary.innerHTML = `<p class="split-range-msg is-error">${countError}</p>`;
+  else if (auto) {
     const count = single ? splitState.pageCount : groups.length;
     splitSummary.innerHTML =
       `<strong>จะได้ ${count} ไฟล์</strong>` +
@@ -280,7 +312,10 @@ async function splitLoadFile(file) {
   splitState.file = file;
   splitStatus.textContent = 'กำลังโหลด PDF...';
   loadPdfForPreview(file, (err, pdfDoc) => {
-    if (splitState.file !== file) return;
+    if (splitState.file !== file || splitState.pdfDoc) {
+      pdfClose(pdfDoc); // เปลี่ยนไฟล์ไประหว่างโหลด
+      return;
+    }
     if (err) {
       console.error(err);
       splitState.file = null;
@@ -300,7 +335,7 @@ async function splitLoadFile(file) {
     splitRangesMsg.textContent = '';
     splitState.groups = [splitCreateEmptyGroup(0)];
     splitState.active = 0;
-    splitState.lastPage = null;
+    splitState.anchor = null;
     splitRenderPreviews();
     splitRenderOutputGroups();
     splitUpdateUI();
@@ -394,7 +429,12 @@ ${canRemove ? `<button type="button" class="icon-btn remove" data-split-action="
 
 function splitAutoDistribute() {
   if (!splitState.file) return;
-  splitSetOutputCount(Math.max(1, Math.min(splitState.pageCount, parseInt(splitOutputCountInput.value, 10) || 1)));
+  const count = splitTypedCount(splitOutputCountInput);
+  if (!count) {
+    splitDropGroups();
+    return;
+  }
+  splitSetOutputCount(Math.min(splitState.pageCount, count));
   const lists = Array.from({ length: splitState.outputCount }, () => []);
   for (let pageIndex = 0; pageIndex < splitState.pageCount; pageIndex++) {
     lists[Math.min(splitState.outputCount - 1, Math.floor((pageIndex * splitState.outputCount) / splitState.pageCount))].push(
@@ -405,8 +445,8 @@ function splitAutoDistribute() {
   splitRenderOutputGroups();
   splitUpdateUI();
 }
-function splitRejectRangeList(message) {
-  splitRangesMsg.textContent = message;
+function splitRejectRangeList(...parts) {
+  splitRangesMsg.replaceChildren(...parts); // แยกข้อความละส่วน ตัวสลับภาษาแปลได้ทีละข้อ
   splitRangesMsg.classList.add('is-error');
   splitState.resultKey = null; // ผลเดิมไม่ใช่ของช่วงที่เพิ่งพิมพ์
   splitUpdateUI();
@@ -435,7 +475,7 @@ function splitApplyRangeList() {
     lists.push(r.pages);
   });
   if (errors.length) {
-    splitRejectRangeList('⚠ ' + errors.join(' • '));
+    splitRejectRangeList(...errors.flatMap((e, i) => [i ? ' • ' : '⚠ ', e]));
     return;
   }
   splitRangesMsg.textContent = `✓ สร้าง ${lists.length} ไฟล์ตามช่วงที่พิมพ์แล้ว`;
@@ -444,14 +484,17 @@ function splitApplyRangeList() {
 }
 function splitApplyEveryN() {
   if (!splitState.file) return;
-  const n = Math.max(1, Math.ceil(splitState.pageCount / SPLIT_MAX_OUTPUTS), parseInt(splitEveryNInput.value, 10) || 1),
+  const typed = splitTypedCount(splitEveryNInput);
+  if (!typed) {
+    splitDropGroups();
+    return;
+  }
+  const n = Math.max(Math.ceil(splitState.pageCount / SPLIT_MAX_OUTPUTS), typed),
     lists = [];
-  splitState.forced = n > (parseInt(splitEveryNInput.value, 10) || 1) ? n : 0;
+  splitState.forced = n > typed ? n : 0;
   for (let s = 1; s <= splitState.pageCount; s += n)
     lists.push(Array.from({ length: Math.min(n, splitState.pageCount - s + 1) }, (_, i) => s + i));
-  const keep = splitEveryNInput.value;
   splitReplaceGroups(lists);
-  splitEveryNInput.value = keep;
 }
 
 splitDropZone.addEventListener('dragover', (e) => {
@@ -468,13 +511,7 @@ splitFileInput.addEventListener('change', (e) => {
   if (e.target.files.length) splitLoadFile(e.target.files[0]);
   splitFileInput.value = '';
 });
-splitOutputCountInput.addEventListener('input', () => {
-  if (+splitOutputCountInput.value >= 1) {
-    const typed = splitOutputCountInput.value;
-    splitAutoDistribute();
-    if (+typed <= Math.min(splitState.pageCount, SPLIT_MAX_OUTPUTS)) splitOutputCountInput.value = typed;
-  }
-});
+splitOutputCountInput.addEventListener('input', splitAutoDistribute);
 splitAddOutputBtn.addEventListener('click', () => {
   if (splitState.groups.length >= SPLIT_MAX_OUTPUTS) return;
   splitSetOutputCount(splitState.groups.length + 1);
@@ -493,9 +530,7 @@ splitRangesInput.addEventListener('keydown', (e) => {
     splitApplyRangeList();
   }
 });
-splitEveryNInput.addEventListener('input', () => {
-  if (+splitEveryNInput.value >= 1) splitApplyEveryN();
-});
+splitEveryNInput.addEventListener('input', splitApplyEveryN);
 
 splitPreviewContainer.addEventListener('click', (e) => {
   const item = e.target.closest('.page-item');
@@ -509,7 +544,8 @@ splitPreviewContainer.addEventListener('keydown', (e) => {
 });
 splitOutputGroups.addEventListener('focusin', (e) => {
   const card = e.target.closest('.split-output-card');
-  if (card && +card.dataset.groupIndex !== splitState.active) splitSetActive(+card.dataset.groupIndex);
+  if (card && +card.dataset.groupIndex !== splitState.active && !e.target.closest('[data-split-action=remove]'))
+    splitSetActive(+card.dataset.groupIndex);
 });
 splitOutputGroups.addEventListener('click', (e) => {
   const card = e.target.closest('.split-output-card');
@@ -522,9 +558,12 @@ splitOutputGroups.addEventListener('click', (e) => {
     if (!group) return;
     const action = btn.dataset.splitAction;
     if (action === 'remove') {
+      // ลบไฟล์อื่น ไฟล์ที่กำลังเลือกหน้าอยู่ต้องเป็นอันเดิม ลบอันที่เลือกอยู่ อันถัดไปมาแทน
+      const chosen = splitState.groups[splitState.active];
       splitState.groups.splice(groupIndex, 1);
+      splitState.active = group === chosen ? groupIndex : splitState.groups.indexOf(chosen);
       splitState.outputCount = splitState.groups.length;
-      splitOutputCountInput.value = String(splitState.outputCount);
+      splitShowOutputCount();
       splitRenderOutputGroups();
       splitUpdateUI();
       return;
@@ -605,10 +644,12 @@ function splitClear() {
   splitRangesInput.value = '';
   splitReleaseDownloadUrls();
   splitState.file = null;
+  pdfClose(splitState.pdfDoc);
   splitState.pdfDoc = null;
   splitState.pageCount = 0;
   splitState.outputCount = 1;
   splitState.groups = [];
+  splitState.anchor = null;
   splitState.resultKey = null;
   splitOutputCountInput.value = '2';
   splitPreviewContainer.innerHTML = '';
@@ -658,6 +699,7 @@ async function splitRun() {
       splitStatus.textContent = `กำลังสร้างไฟล์ ${i + 1}/${jobs.length}...`;
       const newDoc = await PDFLib.PDFDocument.create();
       (await pdfCopyPages(newDoc, srcDoc, jobs[i].pages)).forEach((page) => newDoc.addPage(page));
+      pdfDedupeObjects(newDoc);
       const blob = new Blob([await newDoc.save()], { type: 'application/pdf' }),
         url = URL.createObjectURL(blob);
       urls.push(url);
@@ -680,7 +722,7 @@ async function splitRun() {
     splitState.resultKey = key;
   } catch (err) {
     console.error(err);
-    message = '❌ เกิดข้อผิดพลาด: ' + err.message;
+    message = '✕ เกิดข้อผิดพลาด: ' + err.message;
   } finally {
     urls.forEach((u) => URL.revokeObjectURL(u));
     if (live()) {

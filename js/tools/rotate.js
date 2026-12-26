@@ -35,7 +35,10 @@ async function rotateLoadFile(file) {
   rotateClear();
   rotateState.file = file;
   loadPdfForPreview(file, (err, pdfDoc) => {
-    if (rotateState.file !== file) return;
+    if (rotateState.file !== file || rotateState.pdfDoc) {
+      pdfClose(pdfDoc); // เปลี่ยนไฟล์ไประหว่างโหลด
+      return;
+    }
     if (err) {
       console.error(err);
       rotateClear();
@@ -111,12 +114,12 @@ async function rotateRefreshPageThumbnail(idx) {
   const pageNum = idx + 1;
   const pageItem = document.querySelector(`#rotate-pages .page-item[data-page-index="${idx}"]`);
   if (!pageItem) return;
-  const angle = rotateState.rotations[idx] || 0;
+  const angle = rotateState.rotations[idx] || 0,
+    label = pageItem.querySelector('.page-label');
+  if (label) label.textContent = `หน้า ${pageNum}` + (angle ? ` · หมุน ${angle}°` : '');
   const newCanvas = await renderPageThumbnail(rotateState.pdfDoc, pageNum, 0.3, angle);
   if (angle !== (rotateState.rotations[idx] || 0)) return;
-  const label = pageItem.querySelector('.page-label');
   if (newCanvas) putThumbnail(pageItem, newCanvas, label);
-  if (label) label.textContent = `หน้า ${pageNum}` + (angle ? ` · หมุน ${angle}°` : '');
 }
 
 rotateDropZone.addEventListener('dragover', (e) => {
@@ -134,15 +137,15 @@ rotateFileInput.addEventListener('change', (e) => {
   rotateFileInput.value = '';
 });
 
-rotatePreviewContainer.addEventListener('click', async (e) => {
+rotatePreviewContainer.addEventListener('click', (e) => {
   const rotateBtn = e.target.closest('button[data-rotate]');
   if (rotateBtn) {
     const idx = parseInt(rotateBtn.dataset.pageIndex, 10);
     if (isNaN(idx)) return;
     const dir = rotateBtn.dataset.rotate === 'cw' ? 90 : -90;
     rotateState.rotations[idx] = (((rotateState.rotations[idx] + dir) % 360) + 360) % 360;
-    await rotateRefreshPageThumbnail(idx);
     rotateUpdateUI();
+    rotateRefreshPageThumbnail(idx);
     return;
   }
   const item = e.target.closest('.page-item');
@@ -193,6 +196,7 @@ rotateClearBtn.addEventListener('click', async () => {
 
 function rotateClear() {
   rotateState.file = null;
+  pdfClose(rotateState.pdfDoc);
   rotateState.pdfDoc = null;
   rotateState.pageCount = 0;
   rotateState.rotations = [];
