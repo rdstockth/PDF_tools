@@ -2,7 +2,8 @@
 (() => {
   const isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   document.addEventListener('focusin', (e) => {
-    if (!isCoarse || !e.target.matches('input, select, textarea')) return;
+    // เฉพาะช่องที่แป้นพิมพ์จะขึ้นมาบัง แตะช่องติ๊กหรือแถบเลื่อนแล้วหน้าจอต้องอยู่กับที่
+    if (!isCoarse || !e.target.matches('input, select, textarea') || (e.target.tagName === 'INPUT' && !isTyping(e.target))) return;
     setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250);
   });
 

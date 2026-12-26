@@ -160,19 +160,19 @@ function signatureMakeTypedDataUrl() {
   const value = (signatureText.value || '').trim();
   if (!value) return null;
   const canvas = document.createElement('canvas');
-  canvas.width = 1400;
-  canvas.height = 320;
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = signatureColor.value;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
   let fontSize = 176;
   const family = signatureFont.value;
   ctx.font = `italic ${fontSize}px ${family}`;
   const maxW = 1280;
   const measured = ctx.measureText(value).width || 1;
   if (measured > maxW) fontSize = Math.max(62, (fontSize * maxW) / measured);
+  // ชื่อที่ยาวมากย่อต่อไปอีกจะไม่คมชัด จึงขยายผืนให้กว้างพอแทน
+  canvas.width = Math.max(1400, Math.ceil((measured * fontSize) / 176) + 120);
+  canvas.height = 320;
+  ctx.fillStyle = signatureColor.value;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
   ctx.font = `italic ${fontSize}px ${family}`;
   ctx.fillText(value, canvas.width / 2, canvas.height / 2 + 8);
   return signatureTrimCanvas(canvas).toDataURL('image/png');
@@ -360,15 +360,17 @@ function signatureShowPage(index) {
   signatureRenderCurrentPage();
 }
 
-// วาดหน้าใหม่ให้พอดีเมื่อขนาดจอเปลี่ยน
+// วาดหน้าใหม่ให้พอดีเมื่อขนาดจอเปลี่ยน หรือเมื่อกลับมาหลังไฟล์โหลดเสร็จตอนเปิดเครื่องมืออื่นอยู่
+function signatureRefit() {
+  const width = signaturePageStage.parentElement.clientWidth;
+  if (!width) return;
+  if (signatureState.pdfDoc && Math.abs(width - signatureState.fitWidth) > 8) signatureRenderCurrentPage();
+  if (signatureState.mode === 'draw' && !signatureDrawing) signatureSetupDrawCanvas(true);
+}
 let signatureFitTimer = 0;
 window.addEventListener('resize', () => {
   clearTimeout(signatureFitTimer);
-  signatureFitTimer = setTimeout(() => {
-    const width = signaturePageStage.parentElement.clientWidth;
-    if (signatureState.pdfDoc && width && Math.abs(width - signatureState.fitWidth) > 8) signatureRenderCurrentPage();
-    if (signatureState.mode === 'draw' && !signatureDrawing) signatureSetupDrawCanvas(true);
-  }, 180);
+  signatureFitTimer = setTimeout(signatureRefit, 180);
 });
 async function signatureRenderThumbs() {
   if (!signatureState.pdfDoc) return;
@@ -512,7 +514,7 @@ document.addEventListener('keydown', (e) => {
     !document.getElementById('signature-tab').classList.contains('active')
   )
     return;
-  if (/^(input|textarea|select)$/i.test(document.activeElement?.tagName) || document.querySelector('.overlay:not([hidden])')) return;
+  if (isTyping(document.activeElement) || document.querySelector('.overlay:not([hidden])')) return;
   e.preventDefault();
   signatureDeleteSelected.click();
 });
@@ -817,6 +819,85 @@ function signatureVisualToPdfOrigin(rotation, pageW, pageH, visualX, visualBotto
   return { x: visualX, y: pageH - visualBottomY };
 }
 
+/* ช่องฟอร์มถูกวาดทับเนื้อหน้าเสมอ ลายเซ็นที่วางบนช่องที่มีพื้นทึบจึงถูกบังทั้งที่บนจอเห็นอยู่ด้านบน
+ * พิมพ์หน้าตาของช่องนั้นลงเป็นเนื้อหน้าก่อนวาดลายเซ็น แล้วเอาช่องออก ช่องอื่นยังกรอกได้ตามเดิม box = กรอบของลายเซ็น [x0, y0, x1, y1] */
+function signatureFreezeFields(pdfDoc, page, box) {
+  const { PDFName, PDFDict, PDFArray, PDFStream, PDFRef, PDFString, PDFHexString } = PDFLib,
+    N = (k) => PDFName.of(k),
+    ctx = pdfDoc.context,
+    list = page.node.lookup(N('Annots')),
+    annots = list instanceof PDFArray ? list : null,
+    form = pdfDoc.catalog.lookup(N('AcroForm')),
+    dict = (o) => (o instanceof PDFDict ? o : null),
+    nums = (a) => (a instanceof PDFArray ? a.asArray().map((v) => pdfNum(ctx.lookup(v))) : []),
+    drop = (list, ref) => {
+      const at = list instanceof PDFArray ? list.asArray().findIndex((o) => o === ref) : -1;
+      if (at >= 0) list.remove(at);
+      return at >= 0 && !list.size();
+    };
+  for (const ref of annots ? annots.asArray().slice() : []) {
+    const w = dict(ctx.lookup(ref));
+    if (!w || w.lookup(N('Subtype')) !== N('Widget') || pdfNum(w.lookup(N('F'))) & 34) continue; // 34 = ช่องที่ซ่อนอยู่
+    const r = nums(w.lookup(N('Rect'))),
+      [x0, x1] = [Math.min(r[0], r[2]), Math.max(r[0], r[2])],
+      [y0, y1] = [Math.min(r[1], r[3]), Math.max(r[1], r[3])];
+    if (!(x0 < box[2] && x1 > box[0] && y0 < box[3] && y1 > box[1])) continue;
+    const of = (k) => w.lookup(N(k)) || dict(w.lookup(N('Parent')))?.lookup(N(k));
+    const value = of('V');
+    if (of('FT') === N('Sig') && value) continue; // ลงลายเซ็นดิจิทัลไว้แล้ว
+    const mk = dict(w.lookup(N('MK'))),
+      ground = mk && nums(mk.lookup(N('BG'))).length > 0;
+    let looks = dict(w.lookup(N('AP')))?.get(N('N')),
+      face = ctx.lookup(looks);
+    if (face instanceof PDFDict) {
+      looks = face.get(w.lookup(N('AS')) || N('Off'));
+      face = ctx.lookup(looks);
+    }
+    const drawn = face instanceof PDFStream && looks instanceof PDFRef;
+    let ops = '';
+    try {
+      if (drawn) ops = compressBytesToLatin1(compressStreamBytes(face));
+    } catch (_) {}
+    const solid = /\bre\s+(W\s+n\s+)?f/.test(ops.slice(0, 400));
+    if (!ground && !solid) continue; // พื้นโปร่ง ลายเซ็นมองเห็นอยู่แล้ว
+    if (!drawn || ((value instanceof PDFString || value instanceof PDFHexString) && value.decodeText().trim() && !/T[jJ]\b/.test(ops))) {
+      // ข้อความในช่องไม่มีอยู่ในไฟล์ โปรแกรมอ่านวาดให้เอง จึงคงช่องไว้และบอกเพียงว่าไม่ต้องลงพื้น
+      if (ground) mk.delete(N('BG'));
+      if (solid) w.delete(N('AP'));
+      continue;
+    }
+    const b = nums(face.dict.lookup(N('BBox'))),
+      m = nums(face.dict.lookup(N('Matrix'))),
+      [a, c, d, e, f, g] = m.length === 6 ? m : [1, 0, 0, 1, 0, 0],
+      xs = [b[0], b[2]].flatMap((x) => [b[1], b[3]].map((y) => a * x + d * y + f)),
+      ys = [b[0], b[2]].flatMap((x) => [b[1], b[3]].map((y) => c * x + e * y + g)),
+      [u, v] = [Math.min(...xs), Math.min(...ys)],
+      sx = (x1 - x0) / (Math.max(...xs) - u),
+      sy = (y1 - y0) / (Math.max(...ys) - v);
+    if (Number.isFinite(sx) && Number.isFinite(sy)) {
+      face.dict.set(N('Type'), N('XObject'));
+      face.dict.set(N('Subtype'), N('Form'));
+      const shared = dict(form)?.get(N('DR'));
+      if (!face.dict.has(N('Resources')) && shared) face.dict.set(N('Resources'), shared);
+      page.pushOperators(
+        PDFLib.pushGraphicsState(),
+        PDFLib.concatTransformationMatrix(sx, 0, 0, sy, x0 - u * sx, y0 - v * sy),
+        PDFLib.drawObject(page.node.newXObject('Field', looks)),
+        PDFLib.popGraphicsState(),
+      );
+    }
+    drop(annots, ref);
+    // เอาออกจากรายชื่อช่องของฟอร์มด้วย กลุ่มที่ไม่เหลือช่องแล้วก็เอาออกทั้งกลุ่ม
+    for (let node = w, own = ref; node;) {
+      const up = node.get(N('Parent')),
+        parent = dict(ctx.lookup(up));
+      if (!drop(parent ? parent.lookup(N('Kids')) : dict(form)?.lookup(N('Fields')), own) || !parent) break;
+      node = parent;
+      own = up;
+    }
+  }
+}
+
 signatureSaveBtn.addEventListener('click', async () => {
   if (!signatureState.file || !signatureState.placements.length) return;
   signatureSaveBtn.disabled = true;
@@ -845,9 +926,21 @@ signatureSaveBtn.addEventListener('click', async () => {
       const visualX = fit.x * visualW;
       const visualTopY = fit.y * visualH;
       const origin = signatureVisualToPdfOrigin(rotation, pageW, pageH, visualX, visualTopY + drawH);
+      const x = boxX + origin.x,
+        y = boxY + origin.y,
+        [across, along] = { 0: [drawW, drawH], 90: [-drawH, drawW], 180: [-drawW, -drawH], 270: [drawH, -drawW] }[rotation] || [
+          drawW,
+          drawH,
+        ];
+      signatureFreezeFields(pdfDoc, page, [
+        Math.min(x, x + across),
+        Math.min(y, y + along),
+        Math.max(x, x + across),
+        Math.max(y, y + along),
+      ]);
       page.drawImage(image, {
-        x: boxX + origin.x,
-        y: boxY + origin.y,
+        x,
+        y,
         width: drawW,
         height: drawH,
         opacity: p.opacity,

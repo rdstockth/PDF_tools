@@ -1,7 +1,8 @@
 // สแกนเอกสาร: รายการหน้าและการ์ด
 // ========== Scan to PDF ==========
 /* แต่ละหน้า: { file, url, thumb, view, edit }
- * edit = { quad: 4 มุม 0..1 หรือ null (ทั้งภาพ), curves: ขอบที่โค้ง 4 ด้าน หรือ null, found: มุมเป็นมุมกระดาษจริง, turn: หมุน, look, ink: ความเข้ม -1..1 } */
+ * edit = { quad: 4 มุม 0..1 หรือ null (ทั้งภาพ), curves: ขอบที่โค้ง 4 ด้าน หรือ null, found: มุมเป็นมุมกระดาษจริง, turn: หมุน, look, ink: ความเข้ม -1..1,
+ *          own: ผู้ใช้กำหนดมุมเองแล้ว, turned: ผู้ใช้หมุนเองแล้ว } */
 const scanState = { items: [], busy: false, dragIndex: null, lastUrl: null, run: 0 };
 const sc = (id) => document.getElementById('scan-' + id),
   se = (id) => document.getElementById('scanEditor' + id);
@@ -150,8 +151,7 @@ async function scanAddFiles(files) {
       view: null,
       key: '',
       finding: true,
-      turned: false,
-      edit: { quad: null, curves: null, found: false, turn: 0, look: scanLook.value, ink: 0 },
+      edit: { quad: null, curves: null, found: false, turn: 0, look: scanLook.value, ink: 0, own: false, turned: false },
     };
     it.ready = new Promise((ok) => {
       it.found = ok;
@@ -164,17 +164,19 @@ async function scanAddFiles(files) {
   const one = async (it) => {
     try {
       const img = await scanLoadImage(it.url);
+      if (it.gone) return; // ลบไประหว่างโหลด
       it.size = [img.naturalWidth, img.naturalHeight];
       it.thumb = scanDraw(img, SCAN_VIEW);
       const big = scanDraw(img, 1500);
       img.src = '';
       scanPaint(it);
+      scanPageBar();
       const r = await scanFind(big, { way: true });
       scanFree(big);
-      Object.assign(it.edit, { quad: r.quad, curves: r.curves, found: r.found, turn: it.turned ? it.edit.turn : r.turn || 0 });
+      scanFound(it, r);
     } catch (err) {
       console.warn(err);
-      if (!it.thumb) {
+      if (!it.thumb && !it.gone) {
         failed++;
         const i = scanState.items.indexOf(it);
         if (i >= 0) scanState.items.splice(i, 1);
@@ -197,6 +199,17 @@ async function scanAddFiles(files) {
     }),
   );
   if (failed) showToast(`เปิดภาพไม่ได้ ${failed} ไฟล์ — เบราว์เซอร์นี้อาจไม่รองรับรูปแบบภาพนั้น (เช่น HEIC นอก Safari)`, 'error', 5200);
+}
+// มุมที่หาได้มาถึงทีหลัง: ไม่ทับมุมหรือการหมุนที่ผู้ใช้ปรับเองระหว่างรอ และใส่ในชุดที่จำไว้ด้วย กดยกเลิกในหน้าต่างปรับแล้วจึงไม่หาย
+function scanFound(it, r) {
+  const set = (e) => Object.assign(e, !e.own && { quad: r.quad, curves: r.curves, found: r.found }, !e.turned && { turn: r.turn || 0 }),
+    was = scanEd.saved && scanEd.saved.get(it);
+  set(it.edit);
+  if (was) scanEd.saved.set(it, JSON.stringify(set(JSON.parse(was))));
+  if (scanNow() === it) {
+    scanLines();
+    scanLive();
+  }
 }
 function scanDispose(it) {
   it.found();
@@ -222,6 +235,7 @@ function scanUpdateUI() {
 }
 function scanRender() {
   scanResult.hidden = true;
+  scanState.dragIndex = null; // การ์ดที่กำลังลากถูกวาดใหม่ เบราว์เซอร์จะไม่แจ้งว่าปล่อยแล้ว
   scanPreviewContainer.innerHTML = '';
   scanState.items.forEach((it, i) => {
     const card = document.createElement('article');
@@ -235,6 +249,7 @@ function scanRender() {
     it.card = card;
     scanPaint(it);
   });
+  scanPageBar();
   scanUpdateUI();
 }
 // กระดาษราว A4 ที่ละเอียดไม่ถึง 100 จุดต่อนิ้ว: จุดทศนิยมกับตัวเล็กเริ่มหายตั้งแต่ในภาพถ่าย
@@ -424,7 +439,7 @@ scanPreviewContainer.addEventListener('click', (e) => {
     scanState.items.splice(i, 1);
     scanRender();
   } else if (a === 'rotate') {
-    it.turned = true;
+    it.edit.turned = true;
     it.edit.turn = (it.edit.turn + 90) % 360;
     scanResult.hidden = true;
     scanPaint(it);

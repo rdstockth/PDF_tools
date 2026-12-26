@@ -103,9 +103,14 @@ function splitGroupPages(group) {
   });
   return out;
 }
-function splitCreateEmptyGroup(index) {
+function splitCreateEmptyGroup(index, others = []) {
+  // ลบไฟล์กลางรายการแล้วเพิ่มใหม่ ชื่อที่ตั้งให้ต้องไม่ซ้ำกับที่มีอยู่
+  const used = new Set(others.map((g) => g.name.toLowerCase())),
+    name = (n) => `${baseName(splitState.file)}_${n}.pdf`;
+  let n = index + 1;
+  while (used.has(name(n).toLowerCase())) n++;
   return {
-    name: `${baseName(splitState.file)}_${index + 1}.pdf`,
+    name: name(n),
     selectedPages: Array(splitState.pageCount).fill(false),
     rangeText: '',
     rangeError: '',
@@ -125,7 +130,7 @@ function splitSetOutputCount(rawCount) {
   splitState.outputCount = count;
   splitShowOutputCount();
   const current = splitState.groups.slice(0, count);
-  while (current.length < count) current.push(splitCreateEmptyGroup(current.length));
+  while (current.length < count) current.push(splitCreateEmptyGroup(current.length, current));
   current.forEach((group, index) => {
     if (!Array.isArray(group.selectedPages) || group.selectedPages.length !== splitState.pageCount)
       group.selectedPages = Array(splitState.pageCount).fill(false);
@@ -440,8 +445,8 @@ function splitAutoDistribute() {
   splitRenderOutputGroups();
   splitUpdateUI();
 }
-function splitRejectRangeList(message) {
-  splitRangesMsg.textContent = message;
+function splitRejectRangeList(...parts) {
+  splitRangesMsg.replaceChildren(...parts); // แยกข้อความละส่วน ตัวสลับภาษาแปลได้ทีละข้อ
   splitRangesMsg.classList.add('is-error');
   splitState.resultKey = null; // ผลเดิมไม่ใช่ของช่วงที่เพิ่งพิมพ์
   splitUpdateUI();
@@ -470,7 +475,7 @@ function splitApplyRangeList() {
     lists.push(r.pages);
   });
   if (errors.length) {
-    splitRejectRangeList('⚠ ' + errors.join(' • '));
+    splitRejectRangeList(...errors.flatMap((e, i) => [i ? ' • ' : '⚠ ', e]));
     return;
   }
   splitRangesMsg.textContent = `✓ สร้าง ${lists.length} ไฟล์ตามช่วงที่พิมพ์แล้ว`;
@@ -539,7 +544,8 @@ splitPreviewContainer.addEventListener('keydown', (e) => {
 });
 splitOutputGroups.addEventListener('focusin', (e) => {
   const card = e.target.closest('.split-output-card');
-  if (card && +card.dataset.groupIndex !== splitState.active) splitSetActive(+card.dataset.groupIndex);
+  if (card && +card.dataset.groupIndex !== splitState.active && !e.target.closest('[data-split-action=remove]'))
+    splitSetActive(+card.dataset.groupIndex);
 });
 splitOutputGroups.addEventListener('click', (e) => {
   const card = e.target.closest('.split-output-card');
@@ -552,7 +558,10 @@ splitOutputGroups.addEventListener('click', (e) => {
     if (!group) return;
     const action = btn.dataset.splitAction;
     if (action === 'remove') {
+      // ลบไฟล์อื่น ไฟล์ที่กำลังเลือกหน้าอยู่ต้องเป็นอันเดิม ลบอันที่เลือกอยู่ อันถัดไปมาแทน
+      const chosen = splitState.groups[splitState.active];
       splitState.groups.splice(groupIndex, 1);
+      splitState.active = group === chosen ? groupIndex : splitState.groups.indexOf(chosen);
       splitState.outputCount = splitState.groups.length;
       splitShowOutputCount();
       splitRenderOutputGroups();
@@ -690,6 +699,7 @@ async function splitRun() {
       splitStatus.textContent = `กำลังสร้างไฟล์ ${i + 1}/${jobs.length}...`;
       const newDoc = await PDFLib.PDFDocument.create();
       (await pdfCopyPages(newDoc, srcDoc, jobs[i].pages)).forEach((page) => newDoc.addPage(page));
+      pdfDedupeObjects(newDoc);
       const blob = new Blob([await newDoc.save()], { type: 'application/pdf' }),
         url = URL.createObjectURL(blob);
       urls.push(url);
@@ -712,7 +722,7 @@ async function splitRun() {
     splitState.resultKey = key;
   } catch (err) {
     console.error(err);
-    message = '❌ เกิดข้อผิดพลาด: ' + err.message;
+    message = '✕ เกิดข้อผิดพลาด: ' + err.message;
   } finally {
     urls.forEach((u) => URL.revokeObjectURL(u));
     if (live()) {

@@ -51,8 +51,9 @@ function setLoadError(tab, message) {
   document.querySelector(`#${tab}-dropZone .dz-error`).textContent = message;
   if (message) showToast(message, 'error', 5200);
 }
+const PDF_EMPTY = 'ไฟล์นี้ไม่มีหน้าเอกสาร';
 function loadErrorText(err) {
-  if (err && err.message === PDF_LOCKED) return PDF_LOCKED;
+  if (err && (err.message === PDF_LOCKED || err.message === PDF_EMPTY)) return err.message;
   return err && err.name === 'PasswordException' ? 'เปิดไฟล์นี้ไม่ได้เพราะมีรหัสผ่าน ปลดรหัสผ่านก่อนแล้วลองใหม่' : 'เปิดไฟล์นี้ไม่ได้ ไฟล์อาจเสียหายหรือไม่ใช่ PDF';
 }
 // ฟอนต์สัญลักษณ์และตารางอักษรที่ไฟล์ไม่ได้ฝังมา โหลดเฉพาะเมื่อไฟล์ต้องใช้
@@ -65,7 +66,9 @@ const pdfOpen = async (data) => {
     standardFontDataUrl: PDFJS_DATA + 'standard_fonts/',
   });
   try {
-    return await task.promise;
+    const pdfDoc = await task.promise;
+    if (!pdfDoc.numPages) throw new Error(PDF_EMPTY);
+    return pdfDoc;
   } catch (err) {
     task.destroy().catch(() => {}); // เปิดไม่สำเร็จก็ยังมีตัวอ่านค้างอยู่
     throw err;
@@ -79,6 +82,11 @@ function pdfClose(pdfDoc) {
   thumbCache.delete(pdfDoc);
   pdfDoc.destroy().catch(() => {});
 }
+// กำลังพิมพ์อยู่ในช่องข้อความ ช่องติ๊ก แถบเลื่อน และปุ่มเลือกสีเป็น input เหมือนกันแต่ไม่ได้พิมพ์อะไร คีย์ลัดจึงยังใช้ได้
+const isTyping = (el) =>
+  !!el?.closest?.(
+    'textarea, [contenteditable], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])',
+  );
 function isPdfFile(file) {
   return !!file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''));
 }
@@ -184,6 +192,8 @@ function enableTouchReorder(container, cardSelector, indexKey, onMove) {
       find(ev.clientX, ev.clientY);
     };
     timer = setInterval(() => {
+      // รายการถูกวาดใหม่ระหว่างลาก (ไฟล์อื่นโหลดเสร็จ) การ์ดนี้ไม่ได้รับการปล่อยนิ้วอีก ถ้าไม่หยุดเองหน้าจะเลื่อนไม่เลิก
+      if (!grip.isConnected) return end({ type: 'pointercancel' });
       const edge = 110;
       if (lastY < edge) window.scrollBy(0, -12);
       else if (lastY > window.innerHeight - edge - 40) window.scrollBy(0, 12);
@@ -286,6 +296,9 @@ function switchTab(tabName) {
   if (tabName === 'scan') scanNet();
   if (tabName === 'qr') qrOpen();
   else codeStop();
+  // วาดไว้ตอนที่เครื่องมือนี้ซ่อนอยู่หรือจอขนาดอื่น จัดให้พอดีเมื่อกลับมา
+  if (tabName === 'compress') compressRefit();
+  if (tabName === 'signature') signatureRefit();
   window.scrollTo(0, 0);
   if (tabName) savePrefs({ lastTab: tabName });
 }
@@ -302,6 +315,7 @@ document.querySelector('.tabs')?.addEventListener('keydown', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey) return;
+  if (/^Numpad/.test(e.code) && isTyping(e.target)) return; // Alt + แป้นตัวเลขใน Windows ใช้พิมพ์อักขระพิเศษ
   const names = Array.from(tabBtns, (b) => b.dataset.tab);
   const idx = parseInt((/^(?:Digit|Numpad)(\d)$/.exec(e.code) || [])[1] || e.key, 10) - 1; // ดูตำแหน่งปุ่ม แป้นพิมพ์ไทยจึงใช้ได้ด้วย
   if (idx >= 0 && idx < names.length && !document.querySelector('.overlay:not([hidden])')) {

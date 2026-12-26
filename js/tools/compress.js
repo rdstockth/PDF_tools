@@ -1,7 +1,8 @@
 // บีบอัดไฟล์: หน้าจอ
 // ---------- หน้าจอบีบอัด ----------
 // entry: { file, doc, pages, cover, cache, est: {ระดับ: ไบต์}, outs: Map(ตัวเลือก -> ผล), error }
-const compressState = { files: [], busy: false, run: 0, loads: 0, frac: 0, shown: null };
+// loads เพิ่มเมื่อล้างรายการ loading = จำนวนชุดไฟล์ที่ยังเปิดไม่เสร็จ
+const compressState = { files: [], busy: false, run: 0, loads: 0, loading: 0, queue: Promise.resolve(), frac: 0, shown: null };
 const cz = (id) => document.getElementById('compress-' + id);
 const compressDropZone = cz('dropZone'),
   compressFileInput = cz('fileInput'),
@@ -27,7 +28,9 @@ function compressModeOf(prefix) {
 function compressProgressText(mode, cur, total) {
   return mode === 'image' ? `กำลังแปลงหน้า ${cur}/${total}` : total ? `กำลังบีบอัดรูป ${cur}/${total}` : 'กำลังบีบอัด...';
 }
-const compressLimit = () => Math.max(0.05, parseFloat(compressTarget.value) || 0) * 1048576;
+const compressLimit = () => parseFloat(compressTarget.value) * 1048576;
+// ขนาดที่กรอกใช้ไม่ได้: ว่าง ศูนย์ หรือติดลบ
+const compressNoLimit = () => compressLevelSelect.value === 'target' && !(compressLimit() > 0);
 const compressKey = () =>
   [
     compressLevelSelect.value === 'target' ? 'target' + compressLimit() : compressLevelSelect.value,
@@ -47,28 +50,38 @@ async function compressAddFiles(list) {
     return;
   }
   warnLargeFiles(files);
+  // เปิดทีละชุดตามลำดับที่เพิ่ม ไฟล์ที่เพิ่มซ้ำระหว่างโหลดจึงถูกข้ามเหมือนไฟล์ที่อยู่ในรายการแล้ว
+  const loads = compressState.loads;
+  compressState.loading++;
+  compressUpdateUI();
+  compressState.queue = compressState.queue.then(() => compressLoadFiles(files, () => loads === compressState.loads)).catch(console.error);
+  await compressState.queue;
+}
+// live: ยังไม่ได้ล้างรายการตั้งแต่เพิ่มไฟล์ชุดนี้
+async function compressLoadFiles(files, live) {
   let failed = 0,
     why = '';
-  const run = compressState.loads;
   for (const file of files) {
+    if (!live()) return;
     if (
       compressState.files.some((e) => e.file.name === file.name && e.file.size === file.size && e.file.lastModified === file.lastModified)
     )
       continue;
     try {
       const doc = await pdfOpen(await file.arrayBuffer()),
-        locked = await doc.getPermissions(),
-        cleared = run !== compressState.loads;
-      if (cleared || locked) pdfClose(doc);
-      if (cleared) return;
+        locked = await doc.getPermissions();
+      if (!live() || locked) pdfClose(doc);
+      if (!live()) return;
       if (locked) throw new Error(PDF_LOCKED);
       compressState.files.push({ file, doc, pages: doc.numPages, cache: new Map(), est: {}, outs: new Map(), error: '' });
     } catch (err) {
+      if (!live()) return;
       console.error(err);
       failed++;
       why = err.message === PDF_LOCKED ? PDF_LOCKED : loadErrorText(err);
     }
   }
+  compressState.loading--;
   if (files.length === 1 && !failed) setRecent(files[0]);
   if (failed) {
     if (!compressState.files.length) setLoadError('compress', files.length > 1 ? `เปิดไม่ได้ ${failed} ไฟล์` : why);
@@ -237,14 +250,21 @@ function compressUpdateUI() {
     all = able.length > 0 && ready.length === able.length;
   markLoaded('compress', files.length > 0);
   compressTargetRow.hidden = compressLevelSelect.value !== 'target';
-  compressCompressBtn.disabled = !able.length;
+  const noLimit = compressNoLimit();
+  compressTarget.classList.toggle('is-invalid', noLimit);
+  compressTarget.setAttribute('aria-invalid', String(noLimit));
+  compressCompressBtn.disabled = !able.length || noLimit || compressState.loading > 0;
   compressCompressBtn.textContent = compressState.busy ? 'หยุด' : able.length > 1 ? `บีบอัด ${able.length} ไฟล์` : 'บีบอัดไฟล์';
   if (!compressState.busy)
-    compressStatus.textContent = !files.length
-      ? 'เลือกไฟล์ PDF 1 ไฟล์'
-      : all
-        ? ''
-        : `ขนาดปัจจุบัน ${formatSize(able.reduce((s, e) => s + e.file.size, 0))}`;
+    compressStatus.textContent = compressState.loading
+      ? 'กำลังเปิดไฟล์...'
+      : !files.length
+        ? 'เลือกไฟล์ PDF 1 ไฟล์'
+        : noLimit
+          ? 'กรอกขนาดไฟล์ให้มากกว่า 0 MB'
+          : all
+            ? ''
+            : `ขนาดปัจจุบัน ${formatSize(able.reduce((s, e) => s + e.file.size, 0))}`;
   compressShowEstimates();
   // ผลรวม
   compressResultArea.innerHTML = '';
@@ -267,19 +287,15 @@ function compressUpdateUI() {
       act.innerHTML = `<a href="${one.url}" download="${escapeAttr(one.name)}" class="btn btn-primary">${ic('download')}ดาวน์โหลด</a>`;
     else {
       act.innerHTML = `<button type="button" class="btn btn-primary">${ic('download')}ดาวน์โหลดทั้งหมด (.zip)</button>`;
-      act.firstChild.addEventListener('click', async (ev) => {
-        const b = ev.currentTarget;
-        b.disabled = true;
-        try {
-          await downloadLinksAsZip([...compressList.querySelectorAll('a[download]')], 'compressed-pdfs.zip', compressStatus);
-        } catch (err) {
-          console.error(err);
-          showToast('สร้างไฟล์ ZIP ไม่สำเร็จ ลองดาวน์โหลดทีละไฟล์', 'error', 5200);
-        } finally {
-          b.disabled = false;
-          compressStatus.textContent = '';
-        }
-      });
+      act.firstChild.addEventListener('click', (ev) =>
+        downloadLinksAsZip(
+          [...compressList.querySelectorAll('a[download]')],
+          'compressed-pdfs.zip',
+          compressStatus,
+          ev.currentTarget,
+          () => card.isConnected,
+        ),
+      );
     }
     compressResultArea.appendChild(card);
   }
@@ -348,6 +364,7 @@ async function compressRun() {
     compressEstimateAll();
     return;
   }
+  if (compressNoLimit()) return;
   const key = compressKey(),
     level = compressLevelSelect.value,
     mode = compressModeOf('compress'),
@@ -423,7 +440,7 @@ async function compressRun() {
 }
 
 // ---------- ดูหน้า และเทียบก่อน/หลัง ----------
-const cmpView = { entry: null, out: null, page: 1, zoom: 1, at: 0.5, token: 0 };
+const cmpView = { entry: null, out: null, page: 1, zoom: 1, at: 0.5, token: 0, wide: 0 };
 function compressShowView() {
   const files = compressState.files,
     e = files.length === 1 ? files[0] : compressState.shown,
@@ -463,6 +480,7 @@ function compressShowView() {
     out,
     page: Math.min(cmpView.entry === e ? cmpView.page : 1, e.pages),
     zoom: cmpView.entry === e ? cmpView.zoom : 1,
+    wide: 0,
   });
   const box = document.createElement('div');
   box.className = 'cmp';
@@ -523,9 +541,19 @@ function compressClip() {
     before.style.clipPath = `inset(0 ${Math.max(0, before.offsetWidth - (x - (before.getBoundingClientRect().left - stage.getBoundingClientRect().left)))}px 0 0)`;
 }
 async function compressDrawView() {
-  const box = compressView.querySelector('.cmp'),
-    { entry: e, out } = cmpView,
+  const { entry: e, page } = cmpView,
     token = ++cmpView.token;
+  try {
+    await compressPaintView(token);
+  } catch (err) {
+    if (token !== cmpView.token || !compressState.files.includes(e)) return; // ลบไฟล์หรือเปลี่ยนหน้าระหว่างวาด งานเก่าถูกยกเลิก ไม่ใช่ข้อผิดพลาด
+    console.error(err);
+    showToast(`เปิดหน้า ${page} ไม่ได้`, 'error', 5200);
+  }
+}
+async function compressPaintView(token) {
+  const box = compressView.querySelector('.cmp'),
+    { entry: e, out } = cmpView;
   if (!box) return;
   box.querySelector('.cmp-nav span').textContent = `หน้า ${cmpView.page} / ${e.pages}`;
   box.querySelector('[data-cmp=prev]').disabled = cmpView.page <= 1;
@@ -539,8 +567,10 @@ async function compressDrawView() {
     else out.doc = doc;
   }
   if (token !== cmpView.token || !compressState.files.includes(e)) return;
-  const scroll = box.querySelector('.cmp-scroll'),
-    sheet = box.querySelector('.cmp-sheet'),
+  const scroll = box.querySelector('.cmp-scroll');
+  cmpView.wide = scroll.clientWidth;
+  if (!cmpView.wide) return; // เปิดเครื่องมืออื่นอยู่ ยังไม่รู้ความกว้าง compressRefit วาดให้เมื่อกลับมา
+  const sheet = box.querySelector('.cmp-sheet'),
     pair = await Promise.all([e.doc, out.doc].map((d) => d.getPage(cmpView.page))),
     base = pair[0].getViewport({ scale: 1 }),
     room = scroll.clientWidth - 24,
@@ -575,7 +605,19 @@ async function compressDrawView() {
   }
   compressClip();
 }
-window.addEventListener('resize', compressClip);
+// วาดให้พอดีเมื่อความกว้างเปลี่ยน: หมุนจอ ย่อหน้าต่าง หรือบีบอัดเสร็จตอนเปิดเครื่องมืออื่นอยู่
+function compressRefit() {
+  const scroll = compressView.querySelector('.cmp-scroll');
+  if (!scroll || !scroll.clientWidth) return;
+  if (Math.abs(scroll.clientWidth - cmpView.wide) > 8) compressDrawView();
+  else compressClip();
+}
+let compressFitTimer = 0;
+window.addEventListener('resize', () => {
+  compressClip();
+  clearTimeout(compressFitTimer);
+  compressFitTimer = setTimeout(compressRefit, 180);
+});
 
 compressDropZone.addEventListener('dragover', (e) => {
   e.preventDefault();
@@ -624,6 +666,8 @@ compressClearBtn.addEventListener('click', async () => {
     return;
   compressState.run++;
   compressState.loads++;
+  compressState.loading = 0;
+  compressState.queue = Promise.resolve();
   compressEstRun++;
   compressState.busy = false;
   compressState.files.forEach(compressDispose);

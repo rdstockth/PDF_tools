@@ -17,7 +17,6 @@ const qrType = qr$('type'),
   qrTabBtn = document.querySelector('.tab-btn[data-tab="qr"]');
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qr-code-styling@1.9.2/lib/qr-code-styling.js';
 const QR_LEVELS = ['H', 'Q', 'M', 'L'],
-  QR_MAX = 2953,
   QR_HINT = 'ลองสแกนด้วยมือถือก่อนพิมพ์หรือใช้งานจริง';
 /* plan = QR ที่แสดงอยู่: { data, level, count: จำนวนช่องต่อด้าน, size: ขนาดภาพจริง } หรือ null */
 const qrState = {
@@ -82,6 +81,11 @@ function qrData() {
       .map((p) => `${p[0]}=${encodeURIComponent(p[1])}`);
   return to && `mailto:${to}${q.length ? '?' + q.join('&') : ''}`;
 }
+// มีช่องไหนกรอกไว้บ้าง ถึงยังสร้าง QR ไม่ได้ก็ล้างได้
+const qrFilled = () =>
+  qr$('hidden').checked || [...qr$('form').querySelectorAll('input:not([type=checkbox]), textarea')].some((i) => i.value);
+// จำนวนไบต์สูงสุดที่ QR หนึ่งอันเก็บได้ ตัวเลขล้วนหรือตัวพิมพ์ใหญ่ล้วนเก็บได้มากกว่า
+const qrMax = (s) => (/^\d*$/.test(s) ? 7089 : /^[0-9A-Z $%*+\-./:]*$/.test(s) ? 4296 : 2953);
 // ไลบรารีเก็บตัวอักษรละ 1 ไบต์ จึงส่งเป็นไบต์ UTF-8 ให้ ภาษาไทยจะได้ไม่เพี้ยน
 const qrBytes = (s) => {
   const b = new TextEncoder().encode(s);
@@ -169,11 +173,11 @@ async function qrRender() {
   qrState.dirty = true;
   const run = ++qrState.run,
     text = qrData(),
-    bytes = new TextEncoder().encode(text).length;
+    bytes = new TextEncoder().encode(text).length,
+    max = qrMax(text);
   codeSync();
-  const long = bytes > 1500;
-  qr$('count').textContent = long ? `ยาว ${bytes.toLocaleString('en-US')} จากสูงสุด ${QR_MAX.toLocaleString('en-US')} ไบต์` : '';
-  qr$('count').classList.toggle('over', bytes > QR_MAX);
+  qr$('count').textContent = bytes > max / 2 ? `ยาว ${bytes.toLocaleString('en-US')} จากสูงสุด ${max.toLocaleString('en-US')} ไบต์` : '';
+  qr$('count').classList.toggle('over', bytes > max);
   if (!text) {
     qrReady(null);
     qrShowNotes([]);

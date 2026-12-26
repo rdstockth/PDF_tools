@@ -67,6 +67,7 @@ function ocrBlocks(page) {
   return out;
 }
 async function ocrWord() {
+  if (typeof JSZip === 'undefined') throw new Error('โหลดโมดูล Word ไม่ได้ ตรวจสอบอินเทอร์เน็ต');
   const x = (s) =>
     String(s)
       .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
@@ -314,18 +315,16 @@ async function ocrSearchablePdf() {
 
 // ---------- ปุ่ม ----------
 function ocrDropResult(page) {
-  if (page.result) {
-    URL.revokeObjectURL(page.result.image);
-    page.result = null;
-    page.html = '';
-  }
+  [page.result, page.old?.result].forEach((r) => r && URL.revokeObjectURL(r.image));
+  page.result = page.old = null;
+  page.html = '';
 }
 function ocrReset() {
   ocrState.runId++;
   ocrState.loads++; // ไฟล์ที่ยังเปิดไม่เสร็จไม่ต้องกลับมา
   ocrState.loading = 0;
   ocrState.queue = Promise.resolve();
-  if (ocrState.running) ocrKillPool();
+  ocrKillPool('ocr');
   ocrState.running = false;
   ocrState.scans = [];
   ocrState.shown = null;
@@ -347,16 +346,27 @@ function ocrReset() {
   ocrUpdateUI();
 }
 async function ocrAskReset() {
-  if (ocrDone().length && !(await showConfirm({ title: 'เริ่มใหม่', message: 'ผลการอ่านที่ยังไม่ได้บันทึกจะหายไป', okLabel: 'เริ่มใหม่' }))) return;
+  const lose = ocrState.pages.some((p) => p.result || p.old);
+  if (lose && !(await showConfirm({ title: 'เริ่มใหม่', message: 'ผลการอ่านที่ยังไม่ได้บันทึกจะหายไป', okLabel: 'เริ่มใหม่' }))) return false;
   ocrReset();
+  return true;
 }
 ocrRunBtn.addEventListener('click', () => ocrRun());
-ocr$('flatBtn').addEventListener('click', () => {
-  const page = ocrState.pages[ocrState.current];
-  ocrDewarp.checked = true;
-  ocrRun([page]);
-});
-ocr$('rereadBtn').addEventListener('click', () => ocrRun(ocrState.pages.filter((p) => p.result && p.result.fromFile)));
+// อ่านใหม่แล้วข้อความที่แก้ไว้จะถูกแทนที่ จึงถามก่อนเมื่อมีหน้าที่แก้แล้ว
+async function ocrReread(pages, setup) {
+  const edited = (p) => JSON.stringify(ocrRows(p)) !== JSON.stringify(ocrRows({ result: p.result, html: '' }));
+  if (ocrState.running) return;
+  if (pages.some(edited) && !(await showConfirm({ title: 'อ่านใหม่จากภาพ', message: 'ข้อความที่แก้ไว้ในหน้าที่อ่านใหม่จะหายไป', okLabel: 'อ่านใหม่' })))
+    return;
+  setup?.();
+  ocrRun(pages);
+}
+ocr$('flatBtn').addEventListener('click', () =>
+  ocrReread([ocrState.pages[ocrState.current]], () => {
+    ocrDewarp.checked = true;
+  }),
+);
+ocr$('rereadBtn').addEventListener('click', () => ocrReread(ocrState.pages.filter((p) => p.result && p.result.fromFile)));
 ocr$('cancelBtn').addEventListener('click', ocrCancel);
 ocr$('clearBtn').addEventListener('click', ocrAskReset);
 ocr$('backBtn').addEventListener('click', ocrAskReset);
@@ -391,15 +401,16 @@ ocrSaveMenu.addEventListener('keydown', (e) => {
 ocrSaveMenu.addEventListener('click', async (e) => {
   const kind = e.target.closest('button[data-save]')?.dataset.save;
   if (!kind) return;
+  const { loads } = ocrState;
   ocrToggleMenu(false);
   ocrSaveBtn.disabled = true;
   try {
-    await ocrSavers[kind]();
+    await ocrSavers[kind](ocrBaseName());
   } catch (err) {
     console.error(err);
-    showToast('บันทึกไม่สำเร็จ: ' + err.message, 'error', 6000);
+    if (loads === ocrState.loads) showToast('บันทึกไม่สำเร็จ: ' + err.message, 'error', 6000); // เริ่มใหม่ไปแล้ว ไม่ต้องแจ้ง
   } finally {
-    ocrSaveBtn.disabled = false;
+    ocrSaveBtn.disabled = !ocrDone().length;
   }
 });
 ocrDropZone.addEventListener('dragover', (e) => {

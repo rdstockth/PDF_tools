@@ -154,7 +154,7 @@
       if (mine !== turn) return;
       closePreview();
       console.error(err);
-      alert('เปิดตัวอย่าง PDF ไม่ได้: ' + err.message);
+      showToast('เปิดตัวอย่าง PDF ไม่ได้: ' + err.message, 'error', 5200);
     }
   }
   frame.addEventListener('load', () => {

@@ -60,8 +60,8 @@ async function ocrAddFiles(list) {
     showToast('รองรับเฉพาะ PDF, PNG, JPEG และ WebP', 'error', 5200);
     return;
   }
+  if (ocrTab.dataset.view === 'result' && !(await ocrAskReset())) return;
   warnLargeFiles(files);
-  if (ocrTab.dataset.view === 'result') ocrReset();
   // เปิดทีละชุดตามลำดับที่เพิ่ม ชุดหลังที่ไฟล์เล็กกว่าจึงไม่แซงชุดก่อน
   const loads = ocrState.loads;
   ocrState.loading++;
@@ -152,7 +152,22 @@ ocr$('selectAllBtn').addEventListener('click', () => {
 });
 
 // ---------- ตัวอ่าน: ทำงานเบื้องหลัง (Web Worker) หน้าจอจึงไม่ค้าง และอ่านหลายหน้าพร้อมกันได้ ----------
-const ocrPool = { workers: [], models: null, dewarp: null, idle: 0 };
+// ใช้ร่วมกับเครื่องมือสแกน: worker.owner = งานที่ใช้อยู่ ('ocr' หรือ 'scan') เป็น null เมื่อว่าง ยกเลิกงานหนึ่งจึงไม่กระทบอีกงาน
+const ocrPool = { workers: [], idle: 0 };
+// ไฟล์โมเดลโหลดครั้งเดียว เรียกซ้ำระหว่างโหลดก็รอชุดเดิม โหลดไม่สำเร็จครั้งหน้าจึงเริ่มใหม่ได้
+const ocrModels = {};
+function ocrModel(name, onLoad) {
+  let m = ocrModels[name];
+  if (!m) {
+    m = ocrModels[name] = { hear: new Set() };
+    m.files = OpenThaiOCR[name]((...a) => m.hear.forEach((f) => f(...a))).catch((err) => {
+      delete ocrModels[name];
+      throw err;
+    });
+  }
+  m.hear.add(onLoad);
+  return m.files.finally(() => m.hear.delete(onLoad));
+}
 function ocrWorkerCode() {
   return (
     `const OCR_SYMBOL_MODEL = '${OCR_SYMBOL_MODEL}', OCR_LETTER_MODEL = '${OCR_LETTER_MODEL}';
@@ -202,12 +217,22 @@ function ocrAsk(worker, message, transfer, onFrac) {
     worker.postMessage(Object.assign({ id }, message), transfer || []);
   });
 }
-function ocrKillPool() {
-  clearTimeout(ocrPool.idle);
-  ocrPool.workers.splice(0).forEach((w) => {
+// ปิดตัวอ่านของงานนี้ ไม่ระบุคือปิดตัวที่ว่างอยู่
+function ocrKillPool(owner = null) {
+  ocrPool.workers = ocrPool.workers.filter((w) => {
+    if (w.owner !== owner) return true;
     w.stopped?.();
     w.terminate();
+    return false;
   });
+}
+// งานเสร็จแล้ว ตัวอ่านว่างให้งานต่อไปใช้ ไม่มีใครใช้สักพักจึงปิดเพื่อคืนหน่วยความจำ
+function ocrRestPool(owner) {
+  ocrPool.workers.forEach((w) => {
+    if (w.owner === owner) w.owner = null;
+  });
+  clearTimeout(ocrPool.idle);
+  ocrPool.idle = setTimeout(() => ocrKillPool(), 90000);
 }
 // ใช้โดยตรงบนหน้าหลักเมื่อเบราว์เซอร์ไม่รองรับ OffscreenCanvas
 const ocrDirect = {
@@ -219,33 +244,38 @@ const ocrDirect = {
     return { result, image, size };
   },
 };
-async function ocrReaders(count, dewarp, onLoad) {
-  clearTimeout(ocrPool.idle);
-  ocrPool.models = ocrPool.models || (await OpenThaiOCR.fetchModels(onLoad));
-  if (dewarp) ocrPool.dewarp = ocrPool.dewarp || (await OpenThaiOCR.fetchDewarp(onLoad));
+async function ocrReaders(owner, count, dewarp, onLoad, live) {
+  const models = await ocrModel('fetchModels', onLoad),
+    flat = dewarp ? await ocrModel('fetchDewarp', onLoad) : null;
+  if (!live()) return []; // ยกเลิกไประหว่างโหลด
   if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && OffscreenCanvas.prototype.convertToBlob) {
     try {
-      const fresh = [];
-      while (ocrPool.workers.length < count) {
+      const fresh = [],
+        mine = ocrPool.workers.filter((w) => !w.owner).slice(0, count);
+      while (mine.length < count) {
         const url = URL.createObjectURL(new Blob([ocrWorkerCode()], { type: 'text/javascript' }));
         const worker = new Worker(url);
         setTimeout(() => URL.revokeObjectURL(url), 30000);
         worker.hasDewarp = false;
         ocrPool.workers.push(worker);
-        fresh.push(ocrAsk(worker, { type: 'init', models: ocrPool.models }));
+        mine.push(worker);
+        fresh.push(ocrAsk(worker, { type: 'init', models }));
       }
+      mine.forEach((w) => {
+        w.owner = owner;
+      });
       await Promise.all(fresh);
       if (dewarp)
         await Promise.all(
-          ocrPool.workers
+          mine
             .filter((w) => !w.hasDewarp)
             .map((w) =>
-              ocrAsk(w, { type: 'init', dewarp: ocrPool.dewarp }).then(() => {
+              ocrAsk(w, { type: 'init', dewarp: flat }).then(() => {
                 w.hasDewarp = true;
               }),
             ),
         );
-      return ocrPool.workers.slice(0, count).map((worker) => ({
+      return mine.map((worker) => ({
         read: async (canvas, dew, onFrac) => {
           const bitmap = await createImageBitmap(canvas);
           return ocrAsk(worker, { type: 'page', bitmap, dewarp: dew }, [bitmap], onFrac);
@@ -254,11 +284,11 @@ async function ocrReaders(count, dewarp, onLoad) {
     } catch (err) {
       if (err.message === '__OCR_CANCELLED__') throw err;
       console.warn('OCR worker:', err);
-      ocrKillPool();
+      ocrKillPool(owner);
     }
   }
-  await OpenThaiOCR.load(onLoad, ocrPool.models);
-  if (dewarp) await OpenThaiOCR.loadDewarp(onLoad, ocrPool.dewarp);
+  await OpenThaiOCR.load(onLoad, models);
+  if (dewarp) await OpenThaiOCR.loadDewarp(onLoad, flat);
   return [ocrDirect];
 }
 const ocrTouch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -423,14 +453,15 @@ async function ocrTextLayer(page) {
 }
 
 // ---------- เริ่ม / ยกเลิก ----------
-// again: อ่านหน้าเหล่านี้จากภาพ แทนข้อความที่มีมาในไฟล์
+// again: อ่านหน้าเหล่านี้ใหม่จากภาพ เก็บผลเดิมกับข้อความที่แก้ไว้ (page.old) จนกว่าจะได้ผลใหม่
 async function ocrRun(again) {
   const todo = again || ocrState.pages.filter((p) => p.selected);
   if (!todo.length || ocrState.running) return;
   const run = ++ocrState.runId,
     live = () => run === ocrState.runId;
   ocrState.running = true;
-  if (!again)
+  if (again) ocrKeep();
+  else
     ocrState.pages.forEach((p) => {
       p.status = 'idle';
       p.frac = 0;
@@ -439,7 +470,7 @@ async function ocrRun(again) {
   todo.forEach((p) => {
     p.status = 'wait';
     p.frac = 0;
-    ocrDropResult(p);
+    if (again) Object.assign(p, { old: { result: p.result, html: p.html }, result: null, html: '' });
   });
   ocrEditor.dataset.page = '';
   ocrState.shown = null; // ข้อความเดิมบนจอไม่ใช่ของผลใหม่
@@ -457,6 +488,7 @@ async function ocrRun(again) {
   try {
     let queue = todo.slice();
     const finish = (page, out) => {
+      ocrDropResult(page);
       page.result = out.result;
       page.result.now = out.result.rows.slice();
       page.result.size = out.size;
@@ -464,7 +496,6 @@ async function ocrRun(again) {
       page.result.blob = out.image;
       page.status = 'done';
       page.frac = 1;
-      page.html = '';
       ocrPaintStrip(page);
       if (ocrState.pages[ocrState.current] === page || !ocrState.pages[ocrState.current]?.result) {
         ocrState.current = ocrState.pages.indexOf(page);
@@ -494,9 +525,15 @@ async function ocrRun(again) {
     if (queue.length) {
       ocrState.started = performance.now();
       ocrState.scans = queue.slice();
-      const readers = await ocrReaders(ocrReaderCount(queue.length), dewarp, (text, frac) => {
-        if (live()) ocrShowProgress(`ดาวน์โหลดตัวอ่านครั้งแรก ${Math.round((frac || 0) * 100)}%`, frac);
-      });
+      const readers = await ocrReaders(
+        'ocr',
+        ocrReaderCount(queue.length),
+        dewarp,
+        (text, frac) => {
+          if (live()) ocrShowProgress(`ดาวน์โหลดตัวอ่านครั้งแรก ${Math.round((frac || 0) * 100)}%`, frac);
+        },
+        live,
+      );
       if (!live()) return;
       ocrState.started = performance.now();
       ocrShowProgress();
@@ -551,11 +588,14 @@ async function ocrRun(again) {
 function ocrFinishRun() {
   ocrState.running = false;
   ocrProgress.hidden = true;
-  clearTimeout(ocrPool.idle);
-  ocrPool.idle = setTimeout(ocrKillPool, 90000);
+  ocrRestPool('ocr');
+  // ยกเลิก โหลดตัวอ่านไม่ได้ หรืออ่านไม่สำเร็จ หน้าที่ยังไม่ได้ผลใหม่กลับไปใช้ผลเดิม
+  ocrState.pages.forEach((p) => {
+    if (p.old) Object.assign(p, p.old, { old: null, status: 'done', frac: 1 });
+  });
   if (!ocrDone().length) ocrSetView('pick');
-  else if (!ocrState.pages[ocrState.current]?.result) {
-    ocrState.current = ocrState.pages.indexOf(ocrDone()[0]);
+  else if (ocr$('panes').hidden) {
+    if (!ocrState.pages[ocrState.current]?.result) ocrState.current = ocrState.pages.indexOf(ocrDone()[0]);
     ocrShowPage();
   }
   ocrState.pages.forEach(ocrPaintStrip);
@@ -565,7 +605,7 @@ function ocrFinishRun() {
 function ocrCancel() {
   if (!ocrState.running) return;
   ocrState.runId++;
-  ocrKillPool();
+  ocrKillPool('ocr');
   ocrState.pages.forEach((p) => {
     if (!p.result) {
       p.status = 'idle';

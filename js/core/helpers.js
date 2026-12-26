@@ -7,6 +7,7 @@
   [rotateDropZone, rotateFileInput],
   [ocrDropZone, ocrFileInput],
   [scanDropZone, scanFileInput],
+  [compressDropZone, compressFileInput],
   [signatureDropZone, signatureFileInput],
   [document.getElementById('qr-dropZone'), document.getElementById('qr-fileInput')],
 ].forEach(([zone, input]) => {
@@ -121,57 +122,60 @@ function zipEntryName(raw, index, used) {
   used.add(key());
   return name;
 }
-async function downloadLinksAsZip(links, filename, statusEl) {
+// live บอกว่าผลชุดนี้ยังอยู่บนจอ เปลี่ยนไฟล์ไประหว่างทำก็ยังได้ ZIP แต่ไม่เขียนทับสถานะของไฟล์ใหม่
+async function downloadLinksAsZip(links, filename, statusEl, button, live) {
   if (typeof JSZip === 'undefined') {
     showToast('ไม่สามารถโหลดระบบ ZIP ได้', 'error');
     return;
   }
-  const zip = new JSZip();
-  const used = new Set();
-  statusEl.textContent = `กำลังเตรียม ZIP 0/${links.length}...`;
-  for (let i = 0; i < links.length; i++) {
-    const link = links[i];
-    const response = await fetch(link.href);
-    const blob = await response.blob();
-    zip.file(zipEntryName(link.download, i + 1, used), blob);
-    statusEl.textContent = `กำลังเตรียม ZIP ${i + 1}/${links.length}...`;
-  }
-  const out = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-  const url = URL.createObjectURL(out);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-  showToast('ดาวน์โหลดไฟล์ ZIP แล้ว', 'success');
-}
-splitDownloadAllBtn.addEventListener('click', async () => {
-  splitDownloadAllBtn.disabled = true;
+  const say = (text) => {
+    if (live()) statusEl.textContent = text;
+  };
+  button.disabled = true;
   try {
-    await downloadLinksAsZip([...splitDownloadArea.querySelectorAll('a[download]')], `${baseName(splitState.file)}_split.zip`, splitStatus);
+    // เริ่มอ่านทุกไฟล์ตั้งแต่ตอนกด ลิงก์ที่ถูกยกเลิกเมื่อเปลี่ยนไฟล์จึงไม่ทำให้ ZIP ขาด
+    const blobs = links.map((link) => fetch(link.href).then((r) => r.blob()));
+    blobs.forEach((b) => b.catch(() => {}));
+    const zip = new JSZip(),
+      used = new Set();
+    say(`กำลังเตรียม ZIP 0/${links.length}...`);
+    for (let i = 0; i < links.length; i++) {
+      zip.file(zipEntryName(links[i].download, i + 1, used), await blobs[i]);
+      say(`กำลังเตรียม ZIP ${i + 1}/${links.length}...`);
+    }
+    const out = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    const url = URL.createObjectURL(out);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast('ดาวน์โหลดไฟล์ ZIP แล้ว', 'success');
   } catch (err) {
     console.error(err);
     showToast('สร้างไฟล์ ZIP ไม่สำเร็จ ลองดาวน์โหลดทีละไฟล์', 'error', 5200);
   } finally {
-    splitDownloadAllBtn.disabled = false;
-    splitStatus.textContent = '';
+    button.disabled = false;
+    say('');
   }
+}
+splitDownloadAllBtn.addEventListener('click', () => {
+  const urls = splitState.downloadUrls;
+  downloadLinksAsZip(
+    [...splitDownloadArea.querySelectorAll('a[download]')],
+    `${baseName(splitState.file)}_split.zip`,
+    splitStatus,
+    splitDownloadAllBtn,
+    () => splitState.downloadUrls === urls,
+  );
 });
-jpegDownloadAllBtn.addEventListener('click', async () => {
-  if (jpegState.pageCount === 1) {
-    jpegResultArea.querySelector('a[download]').click();
+jpegDownloadAllBtn.addEventListener('click', () => {
+  const links = [...jpegResultArea.querySelectorAll('a[download]')];
+  if (links.length === 1) {
+    links[0].click();
     return;
   }
-  jpegDownloadAllBtn.disabled = true;
-  try {
-    await downloadLinksAsZip([...jpegResultArea.querySelectorAll('a[download]')], `${baseName(jpegState.file)}_jpeg.zip`, jpegStatus);
-  } catch (err) {
-    console.error(err);
-    showToast('สร้างไฟล์ ZIP ไม่สำเร็จ ลองดาวน์โหลดทีละไฟล์', 'error', 5200);
-  } finally {
-    jpegDownloadAllBtn.disabled = false;
-    jpegStatus.textContent = '';
-  }
+  downloadLinksAsZip(links, `${baseName(jpegState.file)}_jpeg.zip`, jpegStatus, jpegDownloadAllBtn, () => links[0].isConnected);
 });
 const quickTools = [
   { tab: 'merge', icon: 'combine', name: 'รวมไฟล์', desc: 'รวมหลายไฟล์เป็นไฟล์เดียว' },
@@ -266,8 +270,7 @@ document.addEventListener('keydown', (e) => {
     !e.ctrlKey &&
     !e.metaKey &&
     !e.shiftKey &&
-    !/input|textarea|select/i.test(document.activeElement?.tagName) &&
-    !document.activeElement?.isContentEditable &&
+    !isTyping(document.activeElement) &&
     !document.querySelector('.overlay:not([hidden])')
   ) {
     e.preventDefault();
