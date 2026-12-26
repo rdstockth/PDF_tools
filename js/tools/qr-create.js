@@ -298,17 +298,22 @@ function qrPlainSvg(text, plan) {
 }
 
 // ---- กรอบตกแต่ง (ลวดลายอยู่ใน qr-frames.js) ----
-const QR_FONT_AT = 'https://cdn.jsdelivr.net/npm/@fontsource/';
-// ฟอนต์ของข้อความบนกรอบ ประกาศไว้ใน css/tools/qr.css
+// ฟอนต์ของข้อความบนกรอบ ตัวฟอนต์อยู่ใน js/data/qr-fonts.js ไม่ต้องโหลดจากอินเทอร์เน็ต
 const QR_FACES = {
-  cute: {
-    family: 'Kodchasan',
-    weight: 700,
-    file: 'kodchasan@5/files/kodchasan-#-700-normal.woff2',
-    rest: "'Anuphan', 'Noto Sans Thai', 'Leelawadee UI', Tahoma, sans-serif",
-  },
-  serif: { family: 'Trirong', weight: 600, file: 'trirong@5/files/trirong-#-600-normal.woff2', rest: "'Noto Serif Thai', Georgia, serif" },
+  cute: { family: 'Kodchasan', weight: 700, rest: "'Anuphan', 'Noto Sans Thai', 'Leelawadee UI', Tahoma, sans-serif" },
+  serif: { family: 'Trirong', weight: 600, rest: "'Noto Serif Thai', Georgia, serif" },
 };
+const QR_FONT_RANGES = {
+  thai: 'U+0E01-0E5B, U+200C-200D, U+25CC',
+  latin: 'U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD',
+};
+const qrFontUrl = (face, set) => `url(data:font/woff2;base64,${QR_FONTS[face.family][set]})`;
+// ชื่อขึ้นต้นด้วย QR เพื่อไม่ให้ทับฟอนต์ชื่อเดียวกันที่หน้าเว็บใช้อยู่
+Object.values(QR_FACES).forEach((face) =>
+  Object.entries(QR_FONT_RANGES).forEach(([set, unicodeRange]) =>
+    document.fonts.add(new FontFace(`QR ${face.family}`, qrFontUrl(face, set), { weight: String(face.weight), unicodeRange })),
+  ),
+);
 const QR_THAI = /[\u0E00-\u0E7F]/;
 const qrFrameInk = (frame) => qrState.frameInks[frame.id] || frame.inks[0];
 // ตำแหน่งทุกอย่างเป็นพิกเซลเมื่อ QR กว้าง size พิกเซล QR ลงพิกเซลเต็มเสมอเพื่อให้ขอบจุดคม
@@ -341,14 +346,8 @@ function qrLayout(size) {
       `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g transform="translate(${left} ${top}) scale(${u})">${art}</g>${inside}</svg>`,
   };
 }
-const qrFontCss = (face, px) => `${face.weight} ${px}px '${face.family}', ${face.rest}`;
-// รอฟอนต์ไม่เกิน 3 วินาที ออฟไลน์ก็ยังวาดได้ด้วยฟอนต์ของเครื่อง
-function qrFontReady(text) {
-  return Promise.race([
-    document.fonts.load(qrFontCss(text.face, 40), text.value).catch(() => {}),
-    new Promise((ok) => setTimeout(ok, 3000)),
-  ]);
-}
+const qrFontCss = (face, px) => `${face.weight} ${px}px 'QR ${face.family}', ${face.rest}`;
+const qrFontReady = (text) => document.fonts.load(qrFontCss(text.face, 40), text.value).catch(console.warn);
 // ย่อข้อความยาวให้พอดีกรอบ
 function qrFitText({ value, face, size, max, space, y }) {
   const x = document.createElement('canvas').getContext('2d');
@@ -367,36 +366,18 @@ async function qrFrameSvg(code, size) {
   if (text) {
     await qrFontReady(text);
     const fit = qrFitText(text),
-      sets = [
-        QR_THAI.test(text.value) && ['thai', 'U+0E01-0E5B,U+200C-200D,U+25CC'],
-        /[^\u0E00-\u0E7F\s]/.test(text.value) && ['latin', 'U+0000-00FF,U+2000-206F'],
-      ].filter(Boolean);
-    const fonts = await Promise.all(
-      sets.map(async ([name, range]) => {
-        try {
-          const res = await fetch(QR_FONT_AT + text.face.file.replace('#', name));
-          if (!res.ok) throw new Error(`font ${res.status}`);
-          const data = qrBase64(await res.arrayBuffer());
-          return `@font-face{font-family:'${text.face.family}';font-weight:${text.face.weight};src:url(data:font/woff2;base64,${data}) format('woff2');unicode-range:${range}}`;
-        } catch (e) {
-          console.warn(e); // ฝังไม่ได้ก็ใช้ฟอนต์สำรอง
-          return '';
-        }
-      }),
-    );
-    const n = (v) => +v.toFixed(2);
+      sets = [QR_THAI.test(text.value) && 'thai', /[^\u0E00-\u0E7F\s]/.test(text.value) && 'latin'].filter(Boolean),
+      fonts = sets.map(
+        (set) =>
+          `@font-face{font-family:'${text.face.family}';font-weight:${text.face.weight};src:${qrFontUrl(text.face, set)} format('woff2');unicode-range:${QR_FONT_RANGES[set]}}`,
+      ),
+      n = (v) => +v.toFixed(2);
     words =
       `<style>${fonts.join('')}</style>` +
       `<text x="${n(text.x + fit.gap / 2)}" y="${n(fit.base)}" text-anchor="middle" font-family="${`'${text.face.family}', ${text.face.rest}`}" font-weight="${text.face.weight}" font-size="${n(fit.px)}"${fit.gap ? ` letter-spacing="${n(fit.gap)}"` : ''} fill="${text.fill}">${escapeHtml(text.value)}</text>`;
   }
   const inner = code.replace(/^\s*<\?xml[^>]*\?>/, '').replace(/<svg /, `<svg x="${left}" y="${top}" `);
   return layout.svg(words + inner);
-}
-function qrBase64(buffer) {
-  const b = new Uint8Array(buffer);
-  let s = '';
-  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
-  return btoa(s);
 }
 
 // ---- ตัวเลือกกรอบ ----

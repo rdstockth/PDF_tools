@@ -13,6 +13,7 @@ const signatureState = {
   selectedId: null,
   nextId: 1,
   renderToken: 0,
+  pageRatio: 1,
 };
 const signatureDropZone = document.getElementById('signature-dropZone');
 const signatureFileInput = document.getElementById('signature-fileInput');
@@ -306,6 +307,7 @@ async function signatureRenderCurrentPage() {
   const page = await signatureState.pdfDoc.getPage(signatureState.currentPage + 1);
   if (token !== signatureState.renderToken) return;
   const base = page.getViewport({ scale: 1 });
+  signatureState.pageRatio = base.width / base.height;
   const scroller = signaturePageStage.parentElement,
     pad = parseFloat(getComputedStyle(scroller).paddingLeft) * 2;
   signatureState.fitWidth = scroller.clientWidth;
@@ -383,15 +385,20 @@ function signatureRefreshThumbClasses() {
   });
 }
 
-function signaturePlacementHeightNorm(p) {
-  const rect = signaturePageStage.getBoundingClientRect();
-  if (!rect.width || !rect.height) return 0.1;
-  return (p.width * rect.width) / p.aspect / rect.height;
+// ให้ลายเซ็นอยู่ในกระดาษทั้งอัน ถ้าใหญ่กว่าหน้าจะย่อโดยคงสัดส่วนเดิม
+// ตำแหน่งและขนาดเป็นสัดส่วนของหน้า (0-1) pageRatio = ความกว้าง / ความสูงของหน้า
+function signatureFit(p, pageRatio) {
+  const width = Math.min(p.width, 1, p.aspect / pageRatio),
+    height = (width * pageRatio) / p.aspect;
+  return { width, height, x: Math.max(0, Math.min(1 - width, p.x)), y: Math.max(0, Math.min(1 - height, p.y)) };
 }
 function signatureClampPlacement(p) {
-  const h = signaturePlacementHeightNorm(p);
-  p.x = Math.max(0, Math.min(1 - p.width, p.x));
-  p.y = Math.max(0, Math.min(1 - h, p.y));
+  const { width, x, y } = signatureFit(p, signatureState.pageRatio);
+  Object.assign(p, { width, x, y });
+}
+function signatureShowSize(p) {
+  signatureSize.value = Math.round(p.width * 100);
+  signatureSizeValue.textContent = `${Math.round(p.width * 100)}% ของความกว้างหน้า`;
 }
 
 function signatureRenderPlacements() {
@@ -458,10 +465,9 @@ function signatureStartResize(e, p, el) {
   const move = (ev) => {
     const fitX = 1 - p.x,
       fitY = ((1 - p.y) * rect.height * p.aspect) / rect.width;
-    p.width = Math.max(0.1, Math.min(0.55, fitX, fitY, startWidth + (ev.clientX - startX) / rect.width));
+    p.width = Math.min(fitX, fitY, Math.max(0.1, Math.min(0.55, startWidth + (ev.clientX - startX) / rect.width)));
     el.style.width = `${p.width * 100}%`;
-    signatureSize.value = Math.round(p.width * 100);
-    signatureSizeValue.textContent = `${Math.round(p.width * 100)}% ของความกว้างหน้า`;
+    signatureShowSize(p);
   };
   const end = () => {
     handle.removeEventListener('pointermove', move);
@@ -494,8 +500,7 @@ function signatureStartPlacementDrag(e, p, el) {
 }
 function signatureSelect(p) {
   signatureState.selectedId = p.id;
-  signatureSize.value = Math.round(p.width * 100);
-  signatureSizeValue.textContent = `${Math.round(p.width * 100)}% ของความกว้างหน้า`;
+  signatureShowSize(p);
   signatureOpacity.value = Math.round(p.opacity * 100);
   signatureOpacityValue.textContent = `${Math.round(p.opacity * 100)}%`;
   signatureRenderPlacements();
@@ -556,13 +561,14 @@ signaturePageStage.addEventListener('click', async (e) => {
   if (signatureState.file !== file) return;
   const width = parseInt(signatureSize.value, 10) / 100;
   const opacity = parseInt(signatureOpacity.value, 10) / 100;
-  const hNorm = (width * rect.width) / meta.aspect / rect.height;
-  let x = (e.clientX - rect.left) / rect.width - width / 2;
-  let y = (e.clientY - rect.top) / rect.height - hNorm / 2;
-  const placement = { id: signatureState.nextId++, pageIndex, x, y, width, aspect: meta.aspect, opacity, dataUrl };
+  const placement = { id: signatureState.nextId++, pageIndex, x: 0, y: 0, width, aspect: meta.aspect, opacity, dataUrl };
+  const fit = signatureFit(placement, signatureState.pageRatio); // จุดที่คลิกคือกึ่งกลางของขนาดที่วางจริง
+  placement.x = (e.clientX - rect.left) / rect.width - fit.width / 2;
+  placement.y = (e.clientY - rect.top) / rect.height - fit.height / 2;
   signatureClampPlacement(placement);
   signatureState.placements.push(placement);
   signatureState.selectedId = placement.id;
+  signatureShowSize(placement);
   signatureRenderPlacements();
 });
 
@@ -703,6 +709,7 @@ signatureSize.addEventListener('input', () => {
   if (p) {
     p.width = parseInt(signatureSize.value, 10) / 100;
     signatureClampPlacement(p);
+    signatureShowSize(p);
     signatureRenderPlacements();
   }
 });
@@ -805,10 +812,11 @@ signatureSaveBtn.addEventListener('click', async () => {
       const rotation = (((page.getRotation().angle || 0) % 360) + 360) % 360;
       const visualW = rotation === 90 || rotation === 270 ? pageH : pageW;
       const visualH = rotation === 90 || rotation === 270 ? pageW : pageH;
-      const drawW = p.width * visualW;
-      const drawH = drawW / p.aspect;
-      const visualX = p.x * visualW;
-      const visualTopY = p.y * visualH;
+      const fit = signatureFit(p, visualW / visualH);
+      const drawW = fit.width * visualW;
+      const drawH = fit.height * visualH;
+      const visualX = fit.x * visualW;
+      const visualTopY = fit.y * visualH;
       const origin = signatureVisualToPdfOrigin(rotation, pageW, pageH, visualX, visualTopY + drawH);
       page.drawImage(image, {
         x: boxX + origin.x,

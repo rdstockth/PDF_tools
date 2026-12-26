@@ -344,6 +344,12 @@ async function renderPageThumbnail(pdfDoc, pageNum, scale = 0.3, extraRotation =
     return null;
   }
 }
+// หนึ่งหน้ามีภาพย่อได้ภาพเดียว ถ้ามีอยู่แล้วให้แทนที่ ไม่ใช่เพิ่มซ้อน
+function putThumbnail(mount, canvas, before) {
+  const old = mount.querySelector('canvas');
+  if (old) old.replaceWith(canvas);
+  else mount.insertBefore(canvas, before || null);
+}
 // คลิกที่ภาพหน้าเพื่อเลือก Shift + คลิก เพื่อเลือกเป็นช่วง
 function togglePageItem(item, grid, shift) {
   const box = item.querySelector('.page-checkbox');
@@ -369,9 +375,11 @@ function renderThumbsParallel(pdfDoc, items, options = {}) {
       const i = next++;
       const item = items[i];
       if (!item || !item.mount || !item.mount.isConnected) continue;
-      const canvas = await renderPageThumbnail(pdfDoc, item.pageNum, scale, getRotation ? getRotation(i) : 0);
+      const angle = getRotation ? getRotation(i) : 0;
+      const canvas = await renderPageThumbnail(pdfDoc, item.pageNum, scale, angle);
       if (isCancelled && isCancelled()) return;
-      if (canvas && item.mount.isConnected) item.mount.insertBefore(canvas, item.before || null);
+      if (getRotation && getRotation(i) !== angle) continue; // หมุนไประหว่างโหลด ปุ่มหมุนวาดภาพใหม่ให้แล้ว
+      if (canvas && item.mount.isConnected) putThumbnail(item.mount, canvas, item.before);
     }
   }
   const n = Math.max(1, Math.min(concurrency, items.length));

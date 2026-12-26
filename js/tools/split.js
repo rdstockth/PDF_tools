@@ -43,7 +43,7 @@ function escapeAttr(value) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
-// ---- page ranges: "1-20", "1-5, 8, 10-12", "10-" (to the end), "-5", "คี่"/"odd", "คู่"/"even", "ทั้งหมด"/"all", "end" ----
+// ---- page ranges: "1-20", "2 - 4", "1-5, 8, 10-12", "10-" (to the end), "-5", "คี่"/"odd", "คู่"/"even", "ทั้งหมด"/"all", "end" ----
 const SPLIT_MAX_OUTPUTS = 500;
 function splitParseRanges(text, pageCount) {
   const pages = new Set(),
@@ -52,7 +52,10 @@ function splitParseRanges(text, pageCount) {
     .replace(/[๐-๙]/g, (d) => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(d)))
     .replace(/[–—−~]/g, '-')
     .replace(/\s*(ถึง|to)\s*/gi, '-')
-    .replace(/\b(end|last)\b|สุดท้าย/gi, String(pageCount));
+    .replace(/\b(end|last)\b|สุดท้าย/gi, String(pageCount))
+    // ช่องว่างรอบขีดเป็นส่วนหนึ่งของช่วง ไม่ใช่ตัวคั่น: "2 - 4" = "2-4"
+    .replace(/(\d)\s+-/g, '$1-')
+    .replace(/-\s+(\d)/g, '-$1');
   const tokens = src.split(/[,،、;\s]+/).filter(Boolean);
   const add = (a, b) => {
     if (a > b) [a, b] = [b, a];
@@ -201,8 +204,9 @@ function splitTogglePage(pageNum, shift) {
   splitRefreshCard(splitState.active);
   splitUpdateUI();
 }
+// ใช้เทียบว่าไฟล์ที่แยกไว้ยังตรงกับที่กรอกอยู่หรือไม่ ช่วงหน้าที่ผิดก็นับว่าไม่ตรง
 function splitKey() {
-  return splitState.mode + JSON.stringify(splitState.groups.map((g) => [g.name, splitFormatRanges(splitGroupPages(g))]));
+  return splitState.mode + JSON.stringify(splitState.groups.map((g) => [g.name, splitFormatRanges(splitGroupPages(g)), g.rangeError]));
 }
 function splitUpdateUI() {
   const hasFile = !!splitState.pdfDoc,
@@ -401,6 +405,12 @@ function splitAutoDistribute() {
   splitRenderOutputGroups();
   splitUpdateUI();
 }
+function splitRejectRangeList(message) {
+  splitRangesMsg.textContent = message;
+  splitRangesMsg.classList.add('is-error');
+  splitState.resultKey = null; // ผลเดิมไม่ใช่ของช่วงที่เพิ่งพิมพ์
+  splitUpdateUI();
+}
 function splitApplyRangeList() {
   if (!splitState.file) return;
   const parts = splitRangesInput.value
@@ -413,8 +423,7 @@ function splitApplyRangeList() {
     return;
   }
   if (parts.length > SPLIT_MAX_OUTPUTS) {
-    splitRangesMsg.textContent = `สร้างได้สูงสุด ${SPLIT_MAX_OUTPUTS} ไฟล์`;
-    splitRangesMsg.classList.add('is-error');
+    splitRejectRangeList(`สร้างได้สูงสุด ${SPLIT_MAX_OUTPUTS} ไฟล์`);
     return;
   }
   const lists = [],
@@ -426,8 +435,7 @@ function splitApplyRangeList() {
     lists.push(r.pages);
   });
   if (errors.length) {
-    splitRangesMsg.textContent = '⚠ ' + errors.join(' • ');
-    splitRangesMsg.classList.add('is-error');
+    splitRejectRangeList('⚠ ' + errors.join(' • '));
     return;
   }
   splitRangesMsg.textContent = `✓ สร้าง ${lists.length} ไฟล์ตามช่วงที่พิมพ์แล้ว`;

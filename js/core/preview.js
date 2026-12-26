@@ -2,6 +2,7 @@
 (() => {
   const overlay = document.getElementById('pdfPreviewOverlay');
   const frame = document.getElementById('pdfPreviewFrame');
+  const pages = document.getElementById('pdfPreviewPages');
   const loading = document.getElementById('pdfPreviewLoading');
   const title = document.getElementById('pdfPreviewTitle');
   const openBtn = document.getElementById('pdfPreviewOpenBtn');
@@ -33,10 +34,99 @@
     }
     return href;
   }
+  // ---- ตัวแสดงสำรอง ----
+  // บางเบราว์เซอร์ (เช่น Chrome บน Android) ไม่มีตัวอ่าน PDF ในตัว iframe จะว่างเปล่า จึงวาดหน้าด้วย pdf.js แทน
+  const hasPdfViewer = () => navigator.pdfViewerEnabled ?? !!navigator.mimeTypes?.['application/pdf'];
+  let pagesDoc = null,
+    pagesWatch = null;
+  function clearPages() {
+    pagesWatch?.disconnect();
+    pagesDoc?.destroy();
+    pagesWatch = pagesDoc = null;
+    pages.replaceChildren();
+    pages.hidden = true;
+  }
+  async function showPages(href, mine) {
+    let doc = null;
+    try {
+      doc = await pdfOpen(await (await fetch(href)).arrayBuffer());
+      const first = (await doc.getPage(1)).getViewport({ scale: 1 });
+      if (mine !== turn) {
+        doc.destroy();
+        return;
+      }
+      pagesDoc = doc;
+      pages.append(
+        ...Array.from({ length: doc.numPages }, (_, i) => {
+          const slot = document.createElement('div');
+          slot.className = 'pdf-preview-page';
+          slot.dataset.page = i + 1;
+          slot.setAttribute('role', 'img');
+          slot.setAttribute('aria-label', `หน้า ${i + 1}`);
+          slot.style.aspectRatio = `${first.width} / ${first.height}`;
+          return slot;
+        }),
+      );
+      pages.hidden = false;
+      pages.scrollTop = 0;
+      watchPages(doc);
+    } catch (err) {
+      doc?.destroy();
+      if (mine !== turn) return;
+      console.error(err);
+      const note = document.createElement('p');
+      note.className = 'pdf-preview-note';
+      note.textContent = loadErrorText(err);
+      pages.replaceChildren(note);
+      pages.hidden = false;
+    }
+    loading.hidden = true;
+  }
+  // วาดเฉพาะหน้าที่อยู่ใกล้จอ และคืนหน่วยความจำเมื่อเลื่อนผ่านไป ไฟล์หลายร้อยหน้าจึงไม่ค้าง
+  function watchPages(doc) {
+    const jobs = new Map();
+    pagesWatch = new IntersectionObserver(
+      (entries) =>
+        entries.forEach(({ target, isIntersecting }) => {
+          const job = jobs.get(target);
+          if (isIntersecting && !job) {
+            const fresh = { gone: false, task: null };
+            jobs.set(target, fresh);
+            drawPage(doc, target, fresh).catch((err) => {
+              if (!fresh.gone && pagesDoc === doc) console.error(err);
+            });
+          } else if (!isIntersecting && job) {
+            job.gone = true;
+            job.task?.cancel();
+            jobs.delete(target);
+            target.replaceChildren();
+          }
+        }),
+      { root: pages, rootMargin: '100% 0px' },
+    );
+    [...pages.children].forEach((slot) => pagesWatch.observe(slot));
+  }
+  async function drawPage(doc, slot, job) {
+    const page = await doc.getPage(+slot.dataset.page);
+    if (job.gone) return;
+    const base = page.getViewport({ scale: 1 });
+    slot.style.aspectRatio = `${base.width} / ${base.height}`;
+    const sharp = Math.min(2, window.devicePixelRatio || 1),
+      viewport = page.getViewport({
+        scale: Math.min((slot.clientWidth * sharp) / base.width, Math.sqrt(16e6 / (base.width * base.height))), // ใหญ่กว่านี้มือถือให้ภาพว่าง
+      }),
+      canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    job.task = page.render({ canvasContext: canvas.getContext('2d'), viewport });
+    await job.task.promise;
+    slot.replaceChildren(canvas);
+  }
   function closePreview() {
     turn++;
     overlay.hidden = true;
     frame.removeAttribute('src');
+    clearPages();
     if (current && !current.shared && ownedUrls.delete(current.href)) {
       const href = current.href;
       setTimeout(() => URL.revokeObjectURL(href), 30000);
@@ -45,6 +135,7 @@
   }
   async function showPreview(source, filename = 'document.pdf') {
     const mine = ++turn;
+    clearPages();
     loading.hidden = false;
     overlay.hidden = false;
     syncLabels(filename);
@@ -56,7 +147,9 @@
         return;
       } // ปิดไปก่อนเปิดเสร็จ
       current = { href, filename };
-      frame.src = href + '#toolbar=1&navpanes=1&view=FitH';
+      frame.hidden = !hasPdfViewer();
+      if (frame.hidden) await showPages(href, mine);
+      else frame.src = href + '#toolbar=1&navpanes=1&view=FitH';
     } catch (err) {
       if (mine !== turn) return;
       closePreview();

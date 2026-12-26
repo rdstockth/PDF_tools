@@ -114,12 +114,8 @@ async function rotateRefreshPageThumbnail(idx) {
   const angle = rotateState.rotations[idx] || 0;
   const newCanvas = await renderPageThumbnail(rotateState.pdfDoc, pageNum, 0.3, angle);
   if (angle !== (rotateState.rotations[idx] || 0)) return;
-  const oldCanvas = pageItem.querySelector('canvas');
-  if (newCanvas) {
-    if (oldCanvas) pageItem.replaceChild(newCanvas, oldCanvas);
-    else pageItem.insertBefore(newCanvas, pageItem.querySelector('.page-label'));
-  }
   const label = pageItem.querySelector('.page-label');
+  if (newCanvas) putThumbnail(pageItem, newCanvas, label);
   if (label) label.textContent = `หน้า ${pageNum}` + (angle ? ` · หมุน ${angle}°` : '');
 }
 
