@@ -478,7 +478,8 @@ scanCreateBtn.addEventListener('click', async () => {
       await Promise.all(scanState.items.map((it) => it.ready));
       if (!live()) return;
     }
-    const items = scanState.items.slice(),
+    // ใช้ค่าของแต่ละหน้าตอนกดสร้าง ผลหามุมที่มาช้าจึงไม่ทำให้บางหน้าต่างไป
+    const items = scanState.items.map((it) => ({ url: it.url, edit: JSON.parse(JSON.stringify(it.edit)) })),
       n = items.length;
     if (!n) {
       scanState.busy = false;

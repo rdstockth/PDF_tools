@@ -56,15 +56,12 @@ async function compressAddFiles(list) {
     )
       continue;
     try {
-      const doc = await pdfOpen(await file.arrayBuffer());
-      if (run !== compressState.loads) {
-        doc.destroy();
-        return;
-      }
-      if (await doc.getPermissions()) {
-        doc.destroy();
-        throw new Error(PDF_LOCKED);
-      }
+      const doc = await pdfOpen(await file.arrayBuffer()),
+        locked = await doc.getPermissions(),
+        cleared = run !== compressState.loads;
+      if (cleared || locked) pdfClose(doc);
+      if (cleared) return;
+      if (locked) throw new Error(PDF_LOCKED);
       compressState.files.push({ file, doc, pages: doc.numPages, cache: new Map(), est: {}, outs: new Map(), error: '' });
     } catch (err) {
       console.error(err);
@@ -228,9 +225,9 @@ compressList.addEventListener('click', (ev) => {
 function compressDispose(e) {
   e.outs.forEach((o) => {
     URL.revokeObjectURL(o.url);
-    if (o.doc) o.doc.destroy();
+    pdfClose(o.doc);
   });
-  e.doc.destroy();
+  pdfClose(e.doc);
 }
 
 function compressUpdateUI() {
@@ -535,8 +532,13 @@ async function compressDrawView() {
   box.querySelector('[data-cmp=next]').disabled = cmpView.page >= e.pages;
   box.querySelector('[data-cmp=out]').disabled = cmpView.zoom <= 1;
   box.querySelector('[data-cmp=in]').disabled = cmpView.zoom >= 3.9;
-  if (!out.doc) out.doc = await pdfOpen(await out.blob.arrayBuffer());
-  if (token !== cmpView.token) return;
+  if (!out.doc) {
+    const doc = await pdfOpen(await out.blob.arrayBuffer());
+    // กดเปลี่ยนหน้ารัว ๆ จนเปิดซ้ำ หรือลบไฟล์ไประหว่างเปิด
+    if (out.doc || !compressState.files.includes(e)) pdfClose(doc);
+    else out.doc = doc;
+  }
+  if (token !== cmpView.token || !compressState.files.includes(e)) return;
   const scroll = box.querySelector('.cmp-scroll'),
     sheet = box.querySelector('.cmp-sheet'),
     pair = await Promise.all([e.doc, out.doc].map((d) => d.getPage(cmpView.page))),

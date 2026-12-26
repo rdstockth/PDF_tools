@@ -120,6 +120,14 @@
 #signature-pageCanvas {
   display: block;
 }
+/* กำลังเปลี่ยนหน้า จางลงเฉพาะเมื่อช้าจนเห็นได้ */
+#signature-pageStage.is-loading {
+  cursor: progress;
+}
+#signature-pageStage.is-loading #signature-pageCanvas {
+  opacity: 0.35;
+  transition: opacity 0.15s 0.15s;
+}
 .signature-placement {
   position: absolute;
   z-index: 5;

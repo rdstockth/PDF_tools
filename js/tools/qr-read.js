@@ -302,9 +302,10 @@ async function codeFiles(fileList) {
       const f = files[i],
         of = files.length > 1 ? ` ${i + 1}/${files.length}` : '';
       say(`กำลังอ่านไฟล์${of}...`);
+      let pdf = null;
       try {
         if (isPdfFile(f)) {
-          const pdf = await pdfOpen(await f.arrayBuffer());
+          pdf = await pdfOpen(await f.arrayBuffer());
           let seen = 0,
             first = null;
           for (let p = 1; p <= pdf.numPages && live(); p++) {
@@ -337,7 +338,6 @@ async function codeFiles(fileList) {
             codeShot(first, f.name, []);
             codeState.missed++;
           }
-          pdf.destroy();
         } else {
           const url = URL.createObjectURL(f);
           let img;
@@ -358,6 +358,8 @@ async function codeFiles(fileList) {
         if (e.message === 'code library') throw e;
         console.warn(e);
         broken = isPdfFile(f) ? loadErrorText(e) : 'เปิดภาพนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG';
+      } finally {
+        pdfClose(pdf); // หยุดกลางคันก็ปิดด้วย
       }
       codeSync();
     }

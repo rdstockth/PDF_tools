@@ -1,7 +1,20 @@
 // อ่านข้อความ: ไฟล์ และการอ่าน
 // ========== OCR ==========
 // หน้าที่จะอ่านมาจากหลายไฟล์ได้ แต่ละหน้าเก็บผลของตัวเอง: page = { src, num, selected, status, frac, result, html }
-const ocrState = { pages: [], running: false, runId: 0, current: 0, mode: 'text', zoom: 1, mark: null, started: 0, nextId: 1 };
+const ocrState = {
+  pages: [],
+  running: false,
+  runId: 0,
+  loads: 0, // เพิ่มเมื่อล้างรายการ ชุดไฟล์ที่ยังเปิดค้างอยู่จึงรู้ว่าไม่ต้องใช้แล้ว
+  loading: 0, // จำนวนชุดไฟล์ที่ยังเปิดไม่เสร็จ
+  queue: Promise.resolve(),
+  current: 0,
+  mode: 'text',
+  zoom: 1,
+  mark: null,
+  started: 0,
+  nextId: 1,
+};
 const ocr$ = (id) => document.getElementById('ocr-' + id);
 const ocrTab = ocr$('tab'),
   ocrDropZone = ocr$('dropZone'),
@@ -26,10 +39,11 @@ function ocrUpdateUI() {
   const pages = ocrState.pages,
     chosen = pages.filter((p) => p.selected).length;
   markLoaded('ocr', pages.length > 0);
-  ocrRunBtn.disabled = !chosen || ocrState.running;
+  ocrRunBtn.disabled = !chosen || ocrState.running || ocrState.loading > 0;
   ocr$('pageSummary').textContent = `เลือก ${chosen} / ${pages.length} หน้า`;
   ocr$('selectAllBtn').textContent = chosen === pages.length ? 'ไม่เลือก' : 'เลือกทุกหน้า';
-  if (!ocrState.running) ocrStatus.textContent = !pages.length ? 'เลือก PDF หรือรูปภาพ' : chosen ? '' : 'เลือกอย่างน้อย 1 หน้า';
+  if (!ocrState.running)
+    ocrStatus.textContent = ocrState.loading ? 'กำลังเปิดไฟล์...' : !pages.length ? 'เลือก PDF หรือรูปภาพ' : chosen ? '' : 'เลือกอย่างน้อย 1 หน้า';
 }
 function ocrSetView(view) {
   ocrTab.dataset.view = view;
@@ -48,24 +62,46 @@ async function ocrAddFiles(list) {
   }
   warnLargeFiles(files);
   if (ocrTab.dataset.view === 'result') ocrReset();
+  // เปิดทีละชุดตามลำดับที่เพิ่ม ชุดหลังที่ไฟล์เล็กกว่าจึงไม่แซงชุดก่อน
+  const loads = ocrState.loads;
+  ocrState.loading++;
+  ocrUpdateUI();
+  ocrState.queue = ocrState.queue.then(() => ocrLoadFiles(files, () => loads === ocrState.loads)).catch(console.error);
+  await ocrState.queue;
+}
+// live: ยังไม่ได้ล้างรายการตั้งแต่เพิ่มไฟล์ชุดนี้
+async function ocrLoadFiles(files, live) {
   for (const file of files) {
+    if (!live()) return;
+    const src = { file, pdf: isPdfFile(file), doc: null, url: '' };
+    let failed = null;
     try {
-      const src = { file, pdf: isPdfFile(file), doc: null, url: '' };
       if (src.pdf) src.doc = await pdfOpen(await file.arrayBuffer());
       else {
         src.url = URL.createObjectURL(file);
         await scanLoadImage(src.url);
       }
-      const total = src.doc ? src.doc.numPages : 1;
-      for (let num = 1; num <= total; num++)
-        ocrState.pages.push({ id: ocrState.nextId++, src, num, selected: true, status: 'idle', frac: 0, result: null, html: '' });
     } catch (err) {
-      console.error(err);
-      setLoadError('ocr', files.length > 1 ? `เปิด ${file.name} ไม่ได้` : loadErrorText(err));
+      failed = err;
     }
+    if (failed || !live()) {
+      ocrCloseSource(src);
+      if (!live()) return;
+      console.error(failed);
+      setLoadError('ocr', files.length > 1 ? `เปิด ${file.name} ไม่ได้` : loadErrorText(failed));
+      continue;
+    }
+    const total = src.doc ? src.doc.numPages : 1;
+    for (let num = 1; num <= total; num++)
+      ocrState.pages.push({ id: ocrState.nextId++, src, num, selected: true, status: 'idle', frac: 0, result: null, html: '' });
   }
+  ocrState.loading--;
   ocrRenderGrid();
   ocrUpdateUI();
+}
+function ocrCloseSource(src) {
+  pdfClose(src.doc);
+  if (src.url) URL.revokeObjectURL(src.url);
 }
 function ocrPageName(page) {
   return page.src.pdf ? `หน้า ${page.num}` : page.src.file.name;

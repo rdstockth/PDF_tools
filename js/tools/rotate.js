@@ -35,7 +35,10 @@ async function rotateLoadFile(file) {
   rotateClear();
   rotateState.file = file;
   loadPdfForPreview(file, (err, pdfDoc) => {
-    if (rotateState.file !== file) return;
+    if (rotateState.file !== file || rotateState.pdfDoc) {
+      pdfClose(pdfDoc); // เปลี่ยนไฟล์ไประหว่างโหลด
+      return;
+    }
     if (err) {
       console.error(err);
       rotateClear();
@@ -193,6 +196,7 @@ rotateClearBtn.addEventListener('click', async () => {
 
 function rotateClear() {
   rotateState.file = null;
+  pdfClose(rotateState.pdfDoc);
   rotateState.pdfDoc = null;
   rotateState.pageCount = 0;
   rotateState.rotations = [];

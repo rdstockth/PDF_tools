@@ -57,9 +57,28 @@ function loadErrorText(err) {
 }
 // ฟอนต์สัญลักษณ์และตารางอักษรที่ไฟล์ไม่ได้ฝังมา โหลดเฉพาะเมื่อไฟล์ต้องใช้
 const PDFJS_DATA = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
-const pdfOpen = (data) =>
-  pdfjsLib.getDocument({ data, cMapUrl: PDFJS_DATA + 'cmaps/', cMapPacked: true, standardFontDataUrl: PDFJS_DATA + 'standard_fonts/' })
-    .promise;
+const pdfOpen = async (data) => {
+  const task = pdfjsLib.getDocument({
+    data,
+    cMapUrl: PDFJS_DATA + 'cmaps/',
+    cMapPacked: true,
+    standardFontDataUrl: PDFJS_DATA + 'standard_fonts/',
+  });
+  try {
+    return await task.promise;
+  } catch (err) {
+    task.destroy().catch(() => {}); // เปิดไม่สำเร็จก็ยังมีตัวอ่านค้างอยู่
+    throw err;
+  }
+};
+// ไฟล์ที่เปิดไว้มีตัวอ่าน (Web Worker) ของตัวเองและเก็บไฟล์ไว้ทั้งก้อน เลิกใช้แล้วต้องสั่งปิด ไม่อย่างนั้นค้างจนปิดหน้าเว็บ
+const pdfClosed = new WeakSet();
+function pdfClose(pdfDoc) {
+  if (!pdfDoc || pdfClosed.has(pdfDoc)) return;
+  pdfClosed.add(pdfDoc);
+  thumbCache.delete(pdfDoc);
+  pdfDoc.destroy().catch(() => {});
+}
 function isPdfFile(file) {
   return !!file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''));
 }
@@ -308,11 +327,9 @@ async function loadPdfForPreview(file, callback, edit = true) {
   let pdfDoc;
   try {
     pdfDoc = await pdfOpen(await file.arrayBuffer());
-    if (edit && (await pdfDoc.getPermissions())) {
-      pdfDoc.destroy();
-      throw new Error(PDF_LOCKED);
-    }
+    if (edit && (await pdfDoc.getPermissions())) throw new Error(PDF_LOCKED);
   } catch (err) {
+    pdfClose(pdfDoc);
     callback(err, null);
     return;
   }
@@ -322,6 +339,7 @@ async function loadPdfForPreview(file, callback, edit = true) {
 const THUMB_CACHE_MAX = 240;
 const thumbCache = new WeakMap();
 async function renderPageThumbnail(pdfDoc, pageNum, scale = 0.3, extraRotation = 0) {
+  if (!pdfDoc || pdfClosed.has(pdfDoc)) return null;
   try {
     let cache = thumbCache.get(pdfDoc);
     if (!cache) thumbCache.set(pdfDoc, (cache = new Map()));
@@ -340,7 +358,7 @@ async function renderPageThumbnail(pdfDoc, pageNum, scale = 0.3, extraRotation =
     if (cache.size > THUMB_CACHE_MAX) cache.delete(cache.keys().next().value);
     return canvas;
   } catch (err) {
-    console.error('Error rendering page', pageNum, err);
+    if (!pdfClosed.has(pdfDoc)) console.error('Error rendering page', pageNum, err);
     return null;
   }
 }
@@ -358,7 +376,7 @@ function togglePageItem(item, grid, shift) {
   const at = boxes.indexOf(box),
     last = Number(grid.dataset.last ?? -1),
     value = !box.checked;
-  const [a, b] = shift && last >= 0 ? [Math.min(at, last), Math.max(at, last)] : [at, at];
+  const [a, b] = shift && last >= 0 && last < boxes.length ? [Math.min(at, last), Math.max(at, last)] : [at, at];
   for (let i = a; i <= b; i++)
     if (boxes[i].checked !== value) {
       boxes[i].checked = value;

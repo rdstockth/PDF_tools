@@ -48,6 +48,13 @@ mergeCompressEnabled.addEventListener('change', () => {
   document.getElementById('merge-compress-' + k).addEventListener('change', () => mergeUpdateUI()),
 );
 
+// เอาไฟล์ออก: ลบทุกอย่างที่จำไว้ของไฟล์นั้นและปิดตัวอ่าน
+function mergeForget(file) {
+  pdfClose(mergeState.pdfDocs.get(file));
+  ['pdfDocs', 'selectedPages', 'pageCounts', 'rotations', 'failed', 'expandedFiles', 'checkedFiles'].forEach((k) =>
+    mergeState[k].delete(file),
+  );
+}
 // ใช้เทียบว่าไฟล์ที่รวมไว้ยังตรงกับรายการปัจจุบันหรือไม่
 function mergeKey() {
   return (
@@ -133,8 +140,8 @@ async function mergeAddFiles(fileList) {
           mergeState.selectedPages.set(file, []);
           mergeState.pageCounts.set(file, 0);
           mergeState.rotations.set(file, []);
-        } else if (!mergeState.files.includes(file)) {
-          pdfDoc.destroy();
+        } else if (!mergeState.files.includes(file) || mergeState.pdfDocs.has(file)) {
+          pdfClose(pdfDoc);
           resolve();
           return;
         } else {
@@ -390,14 +397,7 @@ mergePreviewContainer.addEventListener('click', async (e) => {
     else mergeState.expandedFiles.add(file);
     mergeRenderPreviews();
   } else if (action === 'remove') {
-    const removed = mergeState.files.splice(index, 1)[0];
-    mergeState.pdfDocs.delete(removed);
-    mergeState.selectedPages.delete(removed);
-    mergeState.pageCounts.delete(removed);
-    mergeState.rotations.delete(removed);
-    mergeState.failed.delete(removed);
-    mergeState.expandedFiles.delete(removed);
-    mergeState.checkedFiles.delete(removed);
+    mergeForget(mergeState.files.splice(index, 1)[0]);
     mergeRenderPreviews();
   } else if (action === 'select-all') {
     const sel = mergeState.selectedPages.get(mergeState.files[index]);
@@ -479,16 +479,9 @@ mergeClearBtn.addEventListener('click', async () => {
     });
     if (!ok) return;
   }
-  mergeState.files = [];
-  mergeState.expandedFiles.clear();
-  mergeState.checkedFiles.clear();
+  mergeState.files.splice(0).forEach(mergeForget);
   mergeState.search = '';
   if (mergeSearchInput) mergeSearchInput.value = '';
-  mergeState.pdfDocs.clear();
-  mergeState.selectedPages.clear();
-  mergeState.pageCounts.clear();
-  mergeState.rotations.clear();
-  mergeState.failed.clear();
   mergeState.resultKey = null;
   if (mergeState.lastDownloadUrl) {
     URL.revokeObjectURL(mergeState.lastDownloadUrl);

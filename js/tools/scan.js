@@ -214,7 +214,7 @@ function scanUpdateUI() {
   scanCreateBtn.disabled = !n;
   scanCreateBtn.textContent = scanState.busy ? 'หยุด' : 'สร้าง PDF';
   scanClearBtn.disabled = !n || scanState.busy;
-  [scanFileInput, scanCameraInput, scanLook].forEach((x) => {
+  [scanFileInput, scanCameraInput, scanLook, scanText, scanPageSize, scanMargin].forEach((x) => {
     x.disabled = scanState.busy;
   });
   scanPreviewContainer.classList.toggle('scan-busy', scanState.busy);
@@ -399,7 +399,8 @@ scanPreviewContainer.addEventListener('keydown', (e) => {
   const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
   if (!e.target.classList.contains('scan-card')) return;
   if (e.key === 'Enter') {
-    scanOpenEditor(+e.target.dataset.index);
+    const i = +e.target.dataset.index;
+    if (!scanState.busy && !scanState.items[i].finding) scanOpenEditor(i);
     return;
   }
   if (!step) return;

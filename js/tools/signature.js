@@ -14,6 +14,7 @@ const signatureState = {
   nextId: 1,
   renderToken: 0,
   pageRatio: 1,
+  shownPage: null, // หน้าที่เห็นบนจอจริง ระหว่างเปลี่ยนหน้าเป็น null จนกว่าหน้าใหม่จะวาดเสร็จ
 };
 const signatureDropZone = document.getElementById('signature-dropZone');
 const signatureFileInput = document.getElementById('signature-fileInput');
@@ -279,7 +280,10 @@ async function signatureLoadFile(file) {
   signatureState.file = file;
   signatureStatus.textContent = 'กำลังโหลด PDF...';
   loadPdfForPreview(file, async (err, pdfDoc) => {
-    if (signatureState.file !== file) return;
+    if (signatureState.file !== file || signatureState.pdfDoc) {
+      pdfClose(pdfDoc); // เปลี่ยนไฟล์ไประหว่างโหลด
+      return;
+    }
     if (err) {
       console.error(err);
       signatureState.file = null;
@@ -294,6 +298,7 @@ async function signatureLoadFile(file) {
     signatureWorkspace.hidden = false;
     markLoaded('signature', true);
     await signatureRenderCurrentPage();
+    if (signatureState.pdfDoc !== pdfDoc) return;
     signatureRenderThumbs();
     signatureSetupDrawCanvas(true);
     signatureUpdatePreview();
@@ -303,8 +308,17 @@ async function signatureLoadFile(file) {
 
 async function signatureRenderCurrentPage() {
   if (!signatureState.pdfDoc) return;
-  const token = ++signatureState.renderToken;
-  const page = await signatureState.pdfDoc.getPage(signatureState.currentPage + 1);
+  const token = ++signatureState.renderToken,
+    pageIndex = signatureState.currentPage;
+  let page;
+  try {
+    page = await signatureState.pdfDoc.getPage(pageIndex + 1);
+  } catch (err) {
+    if (token !== signatureState.renderToken) return;
+    console.error(err);
+    showToast(`เปิดหน้า ${pageIndex + 1} ไม่ได้`, 'error', 5200);
+    return;
+  }
   if (token !== signatureState.renderToken) return;
   const base = page.getViewport({ scale: 1 });
   signatureState.pageRatio = base.width / base.height;
@@ -325,12 +339,25 @@ async function signatureRenderCurrentPage() {
   try {
     await signatureState.renderTask.promise;
   } catch (err) {
-    if (err && err.name === 'RenderingCancelledException') return;
-    throw err;
+    if (token !== signatureState.renderToken || (err && err.name === 'RenderingCancelledException')) return;
+    console.error(err); // วาดได้ไม่ครบก็ยังวางลายเซ็นได้
   }
   if (token !== signatureState.renderToken) return;
+  signatureState.shownPage = pageIndex;
+  signaturePageStage.classList.remove('is-loading');
   signatureRenderPlacements();
   signatureUpdateUI();
+}
+
+// เลขหน้าเปลี่ยนทันที ส่วนกระดาษบนจอยังเป็นหน้าเดิมจนกว่าหน้าใหม่จะวาดเสร็จ ระหว่างนั้นจึงยังไม่ให้วางหรือลากลายเซ็น
+function signatureShowPage(index) {
+  if (index === signatureState.currentPage) return;
+  signatureState.currentPage = index;
+  signatureState.selectedId = null;
+  signatureState.shownPage = null;
+  signaturePageStage.classList.add('is-loading');
+  signatureRenderPlacements();
+  signatureRenderCurrentPage();
 }
 
 // วาดหน้าใหม่ให้พอดีเมื่อขนาดจอเปลี่ยน
@@ -392,8 +419,8 @@ function signatureFit(p, pageRatio) {
     height = (width * pageRatio) / p.aspect;
   return { width, height, x: Math.max(0, Math.min(1 - width, p.x)), y: Math.max(0, Math.min(1 - height, p.y)) };
 }
-function signatureClampPlacement(p) {
-  const { width, x, y } = signatureFit(p, signatureState.pageRatio);
+function signatureClampPlacement(p, pageRatio = signatureState.pageRatio) {
+  const { width, x, y } = signatureFit(p, pageRatio);
   Object.assign(p, { width, x, y });
 }
 function signatureShowSize(p) {
@@ -403,7 +430,7 @@ function signatureShowSize(p) {
 
 function signatureRenderPlacements() {
   signaturePageStage.querySelectorAll('.signature-placement').forEach((el) => el.remove());
-  const pagePlacements = signatureState.placements.filter((p) => p.pageIndex === signatureState.currentPage);
+  const pagePlacements = signatureState.placements.filter((p) => p.pageIndex === signatureState.shownPage);
   pagePlacements.forEach((p) => {
     const el = document.createElement('div');
     el.className = 'signature-placement' + (p.id === signatureState.selectedId ? ' selected' : '');
@@ -534,6 +561,12 @@ function signatureTrackDrag(e, p, activeEl) {
 
 signaturePageStage.addEventListener('click', async (e) => {
   if (!signatureState.file || e.target.closest('.signature-placement')) return;
+  const pageIndex = signatureState.shownPage,
+    { file, pageRatio } = signatureState;
+  if (pageIndex == null) {
+    showToast('กำลังเปิดหน้านี้ รอสักครู่แล้วคลิกอีกครั้ง');
+    return;
+  }
   const dataUrl = signatureCurrentDataUrl();
   if (!dataUrl) {
     const field = signatureState.mode === 'typed' ? signatureText : null;
@@ -554,42 +587,32 @@ signaturePageStage.addEventListener('click', async (e) => {
           : 'กรุณาเลือกรูปลายเซ็นก่อนวาง';
     return;
   }
-  const rect = signaturePageStage.getBoundingClientRect(),
-    pageIndex = signatureState.currentPage,
-    file = signatureState.file;
+  const rect = signaturePageStage.getBoundingClientRect();
   const meta = await signatureImageMeta(dataUrl);
   if (signatureState.file !== file) return;
   const width = parseInt(signatureSize.value, 10) / 100;
   const opacity = parseInt(signatureOpacity.value, 10) / 100;
   const placement = { id: signatureState.nextId++, pageIndex, x: 0, y: 0, width, aspect: meta.aspect, opacity, dataUrl };
-  const fit = signatureFit(placement, signatureState.pageRatio); // จุดที่คลิกคือกึ่งกลางของขนาดที่วางจริง
+  const fit = signatureFit(placement, pageRatio); // จุดที่คลิกคือกึ่งกลางของขนาดที่วางจริง
   placement.x = (e.clientX - rect.left) / rect.width - fit.width / 2;
   placement.y = (e.clientY - rect.top) / rect.height - fit.height / 2;
-  signatureClampPlacement(placement);
+  signatureClampPlacement(placement, pageRatio);
   signatureState.placements.push(placement);
-  signatureState.selectedId = placement.id;
-  signatureShowSize(placement);
+  // เปลี่ยนหน้าไปแล้วก็วางไว้ที่หน้าซึ่งคลิก แต่ไม่เลือกไว้ ปุ่มลบและแถบขนาดจะได้ไม่ไปแก้อันที่มองไม่เห็น
+  if (signatureState.shownPage === pageIndex) {
+    signatureState.selectedId = placement.id;
+    signatureShowSize(placement);
+  }
   signatureRenderPlacements();
 });
 
-signaturePageThumbs.addEventListener('click', async (e) => {
+signaturePageThumbs.addEventListener('click', (e) => {
   const item = e.target.closest('.signature-thumb');
-  if (!item) return;
-  const idx = parseInt(item.dataset.pageIndex, 10);
-  if (isNaN(idx) || idx === signatureState.currentPage) return;
-  signatureState.currentPage = idx;
-  signatureState.selectedId = null;
-  signatureRefreshThumbClasses();
-  await signatureRenderCurrentPage();
+  if (item) signatureShowPage(+item.dataset.pageIndex);
 });
 
-async function signatureGoPage(delta) {
-  const next = Math.max(0, Math.min(signatureState.pageCount - 1, signatureState.currentPage + delta));
-  if (next === signatureState.currentPage) return;
-  signatureState.currentPage = next;
-  signatureState.selectedId = null;
-  signatureRefreshThumbClasses();
-  await signatureRenderCurrentPage();
+function signatureGoPage(delta) {
+  signatureShowPage(Math.max(0, Math.min(signatureState.pageCount - 1, signatureState.currentPage + delta)));
 }
 signaturePrevPage.addEventListener('click', () => signatureGoPage(-1));
 signatureNextPage.addEventListener('click', () => signatureGoPage(1));
@@ -738,9 +761,13 @@ signatureFileInput.addEventListener('change', (e) => {
 
 function signatureClear(resetBuilder = true) {
   signatureState.file = null;
+  pdfClose(signatureState.pdfDoc);
   signatureState.pdfDoc = null;
+  signatureState.renderTask = null;
   signatureState.pageCount = 0;
   signatureState.currentPage = 0;
+  signatureState.shownPage = null;
+  signaturePageStage.classList.remove('is-loading');
   signatureState.placements = [];
   signatureState.selectedId = null;
   signatureState.nextId = 1;

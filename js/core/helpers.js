@@ -85,15 +85,7 @@ mergePreviewContainer.addEventListener('change', (e) => {
 mergeRemoveSelectedBtn.addEventListener('click', () => {
   const doomed = new Set(mergeState.checkedFiles);
   mergeState.files = mergeState.files.filter((f) => !doomed.has(f));
-  doomed.forEach((f) => {
-    mergeState.pdfDocs.delete(f);
-    mergeState.selectedPages.delete(f);
-    mergeState.pageCounts.delete(f);
-    mergeState.rotations.delete(f);
-    mergeState.failed.delete(f);
-    mergeState.expandedFiles.delete(f);
-  });
-  mergeState.checkedFiles.clear();
+  doomed.forEach(mergeForget);
   mergeRenderPreviews();
   showToast(`ลบ ${doomed.size} ไฟล์ออกจากรายการแล้ว`, 'success');
 });
@@ -115,22 +107,33 @@ function validateInputFile(file, allowed) {
 }
 const splitDownloadAllBtn = document.getElementById('split-downloadAllBtn');
 const jpegDownloadAllBtn = document.getElementById('jpeg-downloadAllBtn');
+// ชื่อใน ZIP ต้องแตกบน Windows ได้ครบ: Windows ถือว่า Report.pdf กับ report.pdf เป็นไฟล์เดียวกัน แล้วเขียนทับหรือถามทุกครั้ง
+// จึงเทียบแบบไม่สนตัวพิมพ์ หลังเปลี่ยนอักขระที่ใช้ไม่ได้และตัดจุดกับช่องว่างท้ายชื่อแล้ว
+function zipEntryName(raw, index, used) {
+  let name = String(raw || '')
+    .normalize('NFC')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+    .replace(/[. ]+$/, '');
+  if (!name) name = `file-${index}`;
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)) name = '_' + name; // ชื่อที่ Windows สงวนไว้
+  const key = () => name.toUpperCase().toLowerCase();
+  while (used.has(key())) name = `${index}-${name}`;
+  used.add(key());
+  return name;
+}
 async function downloadLinksAsZip(links, filename, statusEl) {
   if (typeof JSZip === 'undefined') {
     showToast('ไม่สามารถโหลดระบบ ZIP ได้', 'error');
     return;
   }
   const zip = new JSZip();
-  const unique = new Set();
+  const used = new Set();
   statusEl.textContent = `กำลังเตรียม ZIP 0/${links.length}...`;
   for (let i = 0; i < links.length; i++) {
     const link = links[i];
     const response = await fetch(link.href);
     const blob = await response.blob();
-    let name = link.download || `file-${i + 1}`;
-    while (unique.has(name)) name = `${i + 1}-${name}`;
-    unique.add(name);
-    zip.file(name, blob);
+    zip.file(zipEntryName(link.download, i + 1, used), blob);
     statusEl.textContent = `กำลังเตรียม ZIP ${i + 1}/${links.length}...`;
   }
   const out = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });

@@ -322,6 +322,9 @@ function ocrDropResult(page) {
 }
 function ocrReset() {
   ocrState.runId++;
+  ocrState.loads++; // ไฟล์ที่ยังเปิดไม่เสร็จไม่ต้องกลับมา
+  ocrState.loading = 0;
+  ocrState.queue = Promise.resolve();
   if (ocrState.running) ocrKillPool();
   ocrState.running = false;
   ocrState.scans = [];
@@ -329,11 +332,12 @@ function ocrReset() {
   ocrState.mark = null;
   ocrState.pages.forEach((p) => {
     ocrDropResult(p);
-    if (p.src.url) URL.revokeObjectURL(p.src.url);
+    ocrCloseSource(p.src);
   });
   ocrState.pages = [];
   ocrState.current = 0;
   ocrGrid.innerHTML = '';
+  delete ocrGrid.dataset.last; // จุดเริ่มของ Shift + คลิก เป็นของไฟล์เดิม
   ocrEditor.innerHTML = '';
   ocrImageInner.innerHTML = '';
   ocrTables.innerHTML = '';
