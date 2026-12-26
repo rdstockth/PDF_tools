@@ -526,7 +526,7 @@
           <button id="pdfPreviewCloseBtn" class="btn btn-secondary" type="button" aria-label="ปิด" title="ปิด"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
         </div>
       </header>
-      <div class="pdf-preview-frame-wrap"><div id="pdfPreviewLoading" class="pdf-preview-loading">กำลังโหลดตัวอย่าง PDF...</div><iframe id="pdfPreviewFrame" class="pdf-preview-frame" title="PDF preview"></iframe></div>
+      <div class="pdf-preview-frame-wrap"><div id="pdfPreviewLoading" class="pdf-preview-loading">กำลังโหลดตัวอย่าง PDF...</div><iframe id="pdfPreviewFrame" class="pdf-preview-frame" title="PDF preview"></iframe><div id="pdfPreviewPages" class="pdf-preview-pages" tabindex="0" hidden></div></div>
     </section>
   </div>
 
@@ -550,6 +550,7 @@
   <script src="js/data/scan-corner-engine.js"></script>
   <script src="js/data/ocr-symbol-model.js"></script>
   <script src="js/data/ocr-letter-model.js"></script>
+  <script src="js/data/qr-fonts.js"></script>
   <script src="js/engines/image-engine.js"></script>
   <script src="js/engines/ocr-engine.js"></script>
   <script src="js/engines/barcode-engine.js"></script>

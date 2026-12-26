@@ -258,12 +258,9 @@ async function mergeRefreshPageThumbnail(fileIndex, pageIndex) {
   const pageItem = document.querySelector(`#merge-pages-${fileIndex} .page-item[data-page-index="${pageIndex}"]`);
   if (!pageItem) return;
   const newCanvas = await renderPageThumbnail(pdfDoc, pageNum, 0.3, angle);
-  const oldCanvas = pageItem.querySelector('canvas');
-  if (newCanvas) {
-    if (oldCanvas) pageItem.replaceChild(newCanvas, oldCanvas);
-    else pageItem.insertBefore(newCanvas, pageItem.querySelector('.page-label'));
-  }
+  if (angle !== (rotations[pageIndex] || 0)) return; // หมุนต่อไปแล้ว ภาพขององศาล่าสุดกำลังมา
   const label = pageItem.querySelector('.page-label');
+  if (newCanvas) putThumbnail(pageItem, newCanvas, label);
   if (label) label.textContent = `หน้า ${pageNum}` + (angle ? ` · หมุน ${angle}°` : '');
 }
 
