@@ -17,10 +17,22 @@ function ocrBlocks(page) {
   page.result.lines.forEach((l) => single.set(l.row, (single.get(l.row) || 0) + 1));
   const left = Math.min(...boxes.filter(Boolean).map((b) => b[0]), 1),
     right = Math.max(...boxes.filter(Boolean).map((b) => b[2]), 0);
-  let prev = null;
-  for (const { row, text } of rows) {
+  const kept = rows.map((r) => r.row).filter((r) => r != null);
+  let prev = null,
+    told = ''; // ข้อความของบรรทัดในตารางเท่าที่ผ่านมา ไม่นับช่องว่าง
+  for (const { row, of, text } of rows) {
     const t = inTable(row);
+    if (row == null && inTable(of) >= 0) {
+      // ท่อนหลังของบรรทัดในตารางที่ถูกแบ่งด้วย Enter มีอยู่ในตารางแล้ว ส่วนที่พิมพ์เพิ่มเองเป็นย่อหน้า
+      const next = kept.find((r) => r > of) ?? page.result.now.length,
+        part = told + ocrBare(text);
+      if (ocrBare(page.result.now.slice(of, next).join('')).startsWith(part)) {
+        told = part;
+        continue;
+      }
+    }
     if (t >= 0) {
+      told = ocrBare(text);
       if (!placed.has(t)) {
         placed.add(t);
         out.push({ table: page.result.tables[t].rows });
@@ -152,7 +164,7 @@ async function ocrWord() {
 // ---------- PDF ที่ค้นหาและคัดลอกข้อความได้ ----------
 // ฟอนต์ไร้รูปร่าง: ข้อความมองไม่เห็นแต่ค้นหาได้ วางทับตำแหน่งจริงบนภาพ
 const OCR_BLANK_FONT =
-  'AAEAAAAKAIAAAwAgT1MvMkXHRUAAAAEoAAAAYGNtYXAADABzAAABkAAAADRnbHlmAAAAAAAAAcwAAAABaGVhZC24YRAAAACsAAAANmhoZWED6gEuAAAA5AAAACRobXR4AfQAAAAAAYgAAAAGbG9jYQAAAAAAAAHEAAAABm1heHAAAwACAAABCAAAACBuYW1lqWij/wAAAdAAAABmcG9zdAADAAAAAAI4AAAAIAABAAAAAQAAX+gFNl8PPPUAAwPoAAAAAOdREBgAAAAA51EQGAAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAPo/zgAAAH0AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAEAAAACAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwH0AZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACAAIAPoAAAAAAPoAMgAAAAAAAAAAAAAAAAAAAAgAAAB9AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAIP//AAAAIP///+EAAQAAAAAAAAAAAAAAAAAAAAAAAAAEADYAAQAAAAAAAQAJAAAAAQAAAAAAAgAHAAkAAwABBAkAAQASABAAAwABBAkAAgAOACJHbHlwaExlc3NSZWd1bGFyAEcAbAB5AHAAaABMAGUAcwBzAFIAZQBnAHUAbABhAHIAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  'AAEAAAAKAIAAAwAgT1MvMkXHRUAAAAEoAAAAYGNtYXAADABzAAABkAAAADRnbHlmAoQM8wAAAcwAAAAaaGVhZC+tZBIAAACsAAAANmhoZWEF3gEuAAAA5AAAACRobXR4AfQAAAAAAYgAAAAGbG9jYQANAAAAAAHEAAAABm1heHAABAAFAAABCAAAACBuYW1lqWij/wAAAegAAABmcG9zdAADAAAAAAJQAAAAIAABAAAAAQAAUvHk/V8PPPUAAwPoAAAAAOdREBgAAAAA51EQGAAA/wAB9AQCAAAAAwACAAAAAAAAAAEAAAPo/zgAAAH0AAAAAAH0AAEAAAAAAAAAAAAAAAAAAAABAAEAAAACAAMAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwH0AZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACAAIAPoAAAAAAPoAMgAAAAAAAAAAAAAAAAAAAAgAAAB9AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAIP//AAAAIP///+EAAQAAAAAAAAAAAA0AAAABAAD/AAH0BAIAAgAAEQEDAfT6/wAFAv1/AAAAAAAEADYAAQAAAAAAAQAJAAAAAQAAAAAAAgAHAAkAAwABBAkAAQASABAAAwABBAkAAgAOACJHbHlwaExlc3NSZWd1bGFyAEcAbAB5AHAAaABMAGUAcwBzAFIAZQBnAHUAbABhAHIAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 function ocrBlankFont(doc) {
   const { PDFName: N, PDFString } = PDFLib,
     ctx = doc.context,
@@ -171,7 +183,7 @@ function ocrBlankFont(doc) {
       Type: 'FontDescriptor',
       FontName: 'GlyphLess',
       Flags: 5,
-      FontBBox: [0, -200, 500, 1000],
+      FontBBox: [0, -256, 500, 1026],
       ItalicAngle: 0,
       Ascent: 1000,
       Descent: -200,
@@ -210,15 +222,20 @@ function ocrTextOps(name, runs) {
       w = Math.hypot(dx, dy),
       h = Math.hypot(q[0][0] - q[3][0], q[0][1] - q[3][1]);
     if (w < 0.2 || h < 0.2) continue;
+    // เอียงเพียงเล็กน้อยให้วางตรง ตัวอ่านของ Firefox นับทุกคำที่เอียงเป็นคนละบรรทัด คัดลอกแล้วได้บรรทัดละคำ
+    const flat = Math.abs(dx) > Math.abs(dy),
+      drift = flat ? Math.abs(dy) : Math.abs(dx),
+      snap = drift < 0.4 * h && drift < 0.2 * w,
+      c = snap ? (flat ? Math.sign(dx) : 0) : dx / w,
+      s = snap ? (flat ? 0 : Math.sign(dy)) : dy / w,
+      long = dx * c + dy * s;
     const size = Math.max(1, h * 0.78),
-      c = dx / w,
-      s = dy / w,
       up = 0.2 * h,
-      x = q[3][0] - s * up,
-      y = q[3][1] + c * up;
+      x = (q[3][0] + q[2][0] - c * long) / 2 - s * up,
+      y = (q[3][1] + q[2][1] - s * long) / 2 + c * up;
     out.push(
       `${name} ${f(size)} Tf`,
-      `${f((100 * w) / ((units.length > 1 && units[units.length - 1] === 32 ? units.length - 1 : units.length) * 0.5 * size))} Tz`,
+      `${f((100 * long) / ((units.length > 1 && units[units.length - 1] === 32 ? units.length - 1 : units.length) * 0.5 * size))} Tz`,
       `${f(c)} ${f(s)} ${f(-s)} ${f(c)} ${f(x)} ${f(y)} Tm`,
       `<${units.map((u) => u.toString(16).padStart(4, '0')).join('')}> Tj`,
     );
@@ -282,14 +299,16 @@ async function ocrSearchablePdf() {
       sheet.drawImage(await out.embedJpg(await r.blob.arrayBuffer()), { x: 0, y: 0, width: W, height: H });
       toPdf = (p) => [p[0] * W, H - p[1] * H];
     }
-    // บรรทัดที่แก้ข้อความแล้วใช้ข้อความใหม่ วางเต็มความกว้างของบรรทัด
-    const texts = new Map(
-        ocrRows(page)
-          .filter((x) => x.row != null)
-          .map((x) => [x.row, x.text]),
-      ),
+    // บรรทัดที่แก้ข้อความแล้วใช้ข้อความใหม่ วางเต็มความกว้างของบรรทัด ส่วนที่ผู้ใช้แบ่งหรือพิมพ์เพิ่มรวมไว้กับบรรทัดเดิมที่อยู่ติดกัน
+    const texts = new Map(),
       runs = [],
-      byRow = new Map();
+      byRow = new Map(),
+      tidy = (text) => text.replace(/\s+/g, ' ').trim();
+    let last = 0;
+    ocrRows(page).forEach(({ of, text }) => {
+      last = of ?? last;
+      texts.set(last, tidy(`${texts.get(last) ?? ''} ${text}`));
+    });
     r.lines.forEach((l) => {
       if (!byRow.has(l.row)) byRow.set(l.row, []);
       byRow.get(l.row).push(l);
@@ -298,8 +317,7 @@ async function ocrSearchablePdf() {
       const text = texts.get(row),
         at = (w) => (source ? w.src : w.q).map(toPdf);
       if (text == null) return;
-      if (text.trim() === r.rows[row].trim())
-        lines.forEach((l) => l.words.forEach((w, i) => runs.push({ text: w.text + (i < l.words.length - 1 ? '' : ''), q: at(w) })));
+      if (text === tidy(r.rows[row])) lines.forEach((l) => l.words.forEach((w) => runs.push({ text: w.text, q: at(w) })));
       else {
         const words = lines.flatMap((l) => l.words),
           a = at(words[0]),
@@ -307,6 +325,17 @@ async function ocrSearchablePdf() {
         runs.push({ text, q: [a[0], b[1], b[2], a[3]] });
       }
     });
+    // หน้าที่อ่านไม่พบข้อความเลยแต่ผู้ใช้พิมพ์เอง ไม่มีตำแหน่งให้วาง จึงไว้ที่หัวกระดาษ
+    if (!byRow.size && texts.get(0))
+      runs.push({
+        text: texts.get(0),
+        q: [
+          [0.05, 0.03],
+          [0.95, 0.03],
+          [0.95, 0.05],
+          [0.05, 0.05],
+        ].map(toPdf),
+      });
     font = font || ocrBlankFont(out);
     ocrAddText(out, sheet, runs, font);
   }

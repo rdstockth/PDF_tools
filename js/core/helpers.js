@@ -234,15 +234,13 @@ quickSearchInput.addEventListener('input', () => {
   renderQuickResults();
 });
 quickSearchInput.addEventListener('keydown', (e) => {
-  const items = [...quickResults.children];
-  if (e.key === 'ArrowDown') {
-    quickIndex = Math.min(items.length - 1, quickIndex + 1);
-    renderQuickResults();
+  const items = [...quickResults.children],
+    step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step) {
     e.preventDefault();
-  } else if (e.key === 'ArrowUp') {
-    quickIndex = Math.max(0, quickIndex - 1);
-    renderQuickResults();
-    e.preventDefault();
+    quickIndex = Math.max(0, Math.min(items.length - 1, quickIndex + step));
+    items.forEach((b, i) => b.classList.toggle('active', i === quickIndex));
+    items[quickIndex]?.scrollIntoView({ block: 'nearest' }); // จอเตี้ยแสดงได้ไม่ครบทุกรายการ
   } else if (e.key === 'Enter') {
     items[quickIndex]?.click();
   }

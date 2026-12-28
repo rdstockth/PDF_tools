@@ -15,6 +15,7 @@ const signatureState = {
   renderToken: 0,
   pageRatio: 1,
   shownPage: null, // หน้าที่เห็นบนจอจริง ระหว่างเปลี่ยนหน้าเป็น null จนกว่าหน้าใหม่จะวาดเสร็จ
+  saving: null, // ไฟล์ที่กำลังบันทึก
 };
 const signatureDropZone = document.getElementById('signature-dropZone');
 const signatureFileInput = document.getElementById('signature-fileInput');
@@ -101,8 +102,10 @@ function signatureSetupDrawCanvas(preserve = true) {
 }
 
 let signatureDrawing = false,
-  signaturePen = null;
-let signatureLastPoint = null;
+  signaturePen = null,
+  signaturePreviewTimer = 0;
+let signatureLastPoint = null,
+  signatureLastMid = null;
 function signaturePointerPos(e) {
   const rect = signatureDrawCanvas.getBoundingClientRect(),
     dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
@@ -117,7 +120,7 @@ signatureDrawCanvas.addEventListener('pointerdown', (e) => {
   if (signatureDrawing) return; // นิ้วที่สองหรือฝ่ามือที่แตะจอ ไม่ต่อเส้น
   signatureDrawing = true;
   signaturePen = e.pointerId;
-  signatureLastPoint = signaturePointerPos(e);
+  signatureLastPoint = signatureLastMid = signaturePointerPos(e);
   signatureDrawCanvas.setPointerCapture(e.pointerId);
   const ctx = signatureDrawCanvas.getContext('2d'); // จุด เช่น สระอิหรือจุดบนตัว i
   ctx.fillStyle = signatureColor.value;
@@ -125,28 +128,45 @@ signatureDrawCanvas.addEventListener('pointerdown', (e) => {
   ctx.arc(signatureLastPoint.x, signatureLastPoint.y, 1.6, 0, 7);
   ctx.fill();
   signatureState.drawHasInk = true;
-  signatureUpdatePreview();
+  signaturePreviewSoon();
 });
 
+// ทำภาพตัวอย่างใหม่ทุกครั้งที่ปากกาขยับแล้วมือถือวาดเส้นไม่ทัน ระหว่างเขียนจึงทำเป็นระยะ
+function signaturePreviewSoon() {
+  signaturePreviewTimer =
+    signaturePreviewTimer ||
+    setTimeout(() => {
+      signaturePreviewTimer = 0;
+      signatureUpdatePreview();
+    }, 250);
+}
 signatureDrawCanvas.addEventListener('pointermove', (e) => {
   if (!signatureDrawing || e.pointerId !== signaturePen) return;
   e.preventDefault();
-  const p = signaturePointerPos(e);
-  const ctx = signatureDrawCanvas.getContext('2d');
+  // เขียนเร็ว เบราว์เซอร์รวมหลายจุดมาในครั้งเดียว ใช้ครบทุกจุดและลากโค้งผ่านกึ่งกลาง เส้นจึงไม่เป็นเหลี่ยม
+  const points = e.getCoalescedEvents?.() || [],
+    ctx = signatureDrawCanvas.getContext('2d');
   ctx.strokeStyle = signatureColor.value;
   ctx.beginPath();
-  ctx.moveTo(signatureLastPoint.x, signatureLastPoint.y);
-  ctx.lineTo(p.x, p.y);
+  ctx.moveTo(signatureLastMid.x, signatureLastMid.y);
+  (points.length ? points : [e]).map(signaturePointerPos).forEach((p) => {
+    signatureLastMid = { x: (signatureLastPoint.x + p.x) / 2, y: (signatureLastPoint.y + p.y) / 2 };
+    ctx.quadraticCurveTo(signatureLastPoint.x, signatureLastPoint.y, signatureLastMid.x, signatureLastMid.y);
+    signatureLastPoint = p;
+  });
   ctx.stroke();
-  signatureLastPoint = p;
-  signatureState.drawHasInk = true;
-  signatureUpdatePreview();
+  signaturePreviewSoon();
 });
 
 const signatureEndDrawing = (e) => {
   if (!signatureDrawing || e.pointerId !== signaturePen) return;
   signatureDrawing = false;
-  signatureLastPoint = null;
+  const ctx = signatureDrawCanvas.getContext('2d'); // ช่วงสุดท้ายจากกึ่งกลางถึงจุดที่ยกปากกา
+  ctx.strokeStyle = signatureColor.value;
+  ctx.beginPath();
+  ctx.moveTo(signatureLastMid.x, signatureLastMid.y);
+  ctx.lineTo(signatureLastPoint.x, signatureLastPoint.y);
+  ctx.stroke();
   try {
     signatureDrawCanvas.releasePointerCapture(e.pointerId);
   } catch (_) {}
@@ -261,13 +281,15 @@ function signatureUpdateUI() {
   markLoaded('signature', hasFile);
   const count = signatureState.placements.length;
   const pageCount = signatureState.placements.filter((p) => p.pageIndex === signatureState.currentPage).length;
+  const saving = hasFile && signatureState.saving === signatureState.file;
   signatureWorkspace.hidden = !hasFile;
-  signatureSaveBtn.disabled = !hasFile || count === 0;
+  signatureSaveBtn.disabled = !hasFile || count === 0 || saving;
   signatureDeleteSelected.disabled = signatureState.selectedId == null;
   signaturePlacementCount.textContent = count ? `วางแล้ว ${count} จุด • หน้านี้ ${pageCount}` : '';
   signaturePageIndicator.textContent = hasFile ? `หน้า ${signatureState.currentPage + 1} / ${signatureState.pageCount}` : 'หน้า 0 / 0';
   signaturePrevPage.disabled = !hasFile || signatureState.currentPage <= 0;
   signatureNextPage.disabled = !hasFile || signatureState.currentPage >= signatureState.pageCount - 1;
+  if (saving) return; // แก้ลายเซ็นต่อได้ แต่คงข้อความความคืบหน้าไว้
   if (!hasFile) signatureStatus.textContent = 'เลือกไฟล์ PDF 1 ไฟล์';
   else if (!count)
     signatureStatus.textContent = signatureCurrentHasInk() ? 'คลิกบนเอกสารเพื่อวางลายเซ็น' : 'สร้างลายเซ็นก่อน แล้วคลิกบนเอกสารเพื่อวาง';
@@ -326,7 +348,8 @@ async function signatureRenderCurrentPage() {
     pad = parseFloat(getComputedStyle(scroller).paddingLeft) * 2;
   signatureState.fitWidth = scroller.clientWidth;
   const viewport = page.getViewport({ scale: Math.max(0.2, Math.min(1.5, (scroller.clientWidth - pad) / base.width)) });
-  const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  // หน้าเว็บที่บันทึกเป็น PDF หน้าเดียวยาวมาก ภาพใหญ่กว่านี้มือถือให้ภาพว่าง
+  const dpr = Math.min(Math.max(1, Math.min(2, window.devicePixelRatio || 1)), Math.sqrt(16e6 / (viewport.width * viewport.height)));
   signaturePageCanvas.width = Math.round(viewport.width * dpr);
   signaturePageCanvas.height = Math.round(viewport.height * dpr);
   signaturePageCanvas.style.width = `${Math.round(viewport.width)}px`;
@@ -899,11 +922,18 @@ function signatureFreezeFields(pdfDoc, page, box) {
 }
 
 signatureSaveBtn.addEventListener('click', async () => {
-  if (!signatureState.file || !signatureState.placements.length) return;
-  signatureSaveBtn.disabled = true;
-  signatureStatus.textContent = 'กำลังฝัง e-Signature ลงใน PDF...';
+  const { file } = signatureState,
+    placements = signatureState.placements.map((p) => ({ ...p })), // บันทึกตามที่เห็นตอนกด แม้จะแก้ต่อระหว่างนี้
+    // เปิดไฟล์อื่นไปแล้ว ไม่เขียนทับสถานะของไฟล์ใหม่
+    say = (text) => {
+      if (signatureState.file === file) signatureStatus.textContent = text;
+    };
+  if (!file || !placements.length || signatureState.saving === file) return;
+  signatureState.saving = file;
+  signatureUpdateUI();
+  say('กำลังฝัง e-Signature ลงใน PDF...');
+  let failed = '';
   try {
-    const { file, placements } = signatureState;
     const pdfDoc = await pdfLoad(await file.arrayBuffer());
     const pages = pdfDoc.getPages();
     const imageCache = new Map();
@@ -946,7 +976,7 @@ signatureSaveBtn.addEventListener('click', async () => {
         opacity: p.opacity,
         rotate: PDFLib.degrees(rotation),
       });
-      signatureStatus.textContent = `กำลังฝัง e-Signature ${i + 1}/${placements.length}...`;
+      say(`กำลังฝัง e-Signature ${i + 1}/${placements.length}...`);
     }
     const outBytes = await pdfDoc.save();
     const blob = new Blob([outBytes], { type: 'application/pdf' });
@@ -960,12 +990,13 @@ signatureSaveBtn.addEventListener('click', async () => {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    signatureUpdateUI();
     setRecent(new File([blob], a.download, { type: 'application/pdf' }));
   } catch (err) {
     console.error(err);
-    signatureUpdateUI();
-    signatureStatus.textContent = '✕ เกิดข้อผิดพลาด: ' + err.message;
+    failed = '✕ เกิดข้อผิดพลาด: ' + err.message;
     showToast('บันทึก PDF ไม่สำเร็จ', 'error');
   }
+  if (signatureState.saving === file) signatureState.saving = null;
+  if (signatureState.file === file) signatureUpdateUI();
+  if (failed) say(failed);
 });

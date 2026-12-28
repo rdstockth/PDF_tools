@@ -53,6 +53,14 @@ function qrLib() {
 }
 
 // ---- ข้อมูลที่จะอยู่ใน QR ----
+// เบอร์ที่กดโทรได้จริง เบอร์ต่อคั่นด้วยจุลภาค โทรศัพท์จะเว้นจังหวะแล้วกดต่อให้ ใส่มาหลายเบอร์ใช้เบอร์แรก
+// +66 (0)2 ต้องตัดศูนย์ในวงเล็บออก และเลขไทยจากหนังสือราชการใช้ได้
+function qrPhone(input) {
+  const text = input.replace(/[๐-๙]/g, (d) => d.charCodeAt(0) - 0xe50),
+    [, main = '', rest = ''] = /^(.*?\d.*?)((?:ต่อ|หรือ|ext|x|[#,;/]).*)?$/i.exec(text) || [],
+    more = /^(?:ต่อ|ext|x|[#,])\D*(\d{1,6})(?!\d|[ -]\d)/i.exec(rest);
+  return main.replace(/(\+\d+)[\s-]*\(0\)/, '$1').replace(/[^\d+]/g, '') + (more ? ',' + more[1] : '');
+}
 function qrData() {
   const v = (id) => qr$(id).value.trim();
   if (qrType.value === 'text') return v('text');
@@ -66,13 +74,13 @@ function qrData() {
     );
   }
   if (qrType.value === 'tel') {
-    const tel = v('phone').replace(/[^\d+]/g, ''),
+    const tel = qrPhone(v('phone')),
       name = v('name')
         .replace(/\s+/g, ' ')
         .replace(/([\\;,])/g, '\\$1');
     return tel && (name ? `BEGIN:VCARD\nVERSION:3.0\nFN:${name}\nN:;${name};;;\nTEL;TYPE=CELL:${tel}\nEND:VCARD` : `tel:${tel}`);
   }
-  const to = v('mailTo'),
+  const to = v('mailTo').replace(/\s+/g, ''),
     q = [
       ['subject', v('mailSubject')],
       ['body', v('mailBody')],
@@ -629,18 +637,23 @@ async function qrLogoFrom(file) {
     URL.revokeObjectURL(url);
   }
 }
+let qrLogoTurn = 0; // เลือกรูปใหม่หรือเอาโลโก้ออกระหว่างที่รูปก่อนหน้ายังเปิดไม่เสร็จ รูปก่อนหน้าไม่ต้องกลับมา
 async function qrSetLogo(file) {
   if (!file) return;
   if (!/^image\//.test(file.type)) {
     showToast('ใช้ได้เฉพาะไฟล์รูปภาพ', 'error', 4200);
     return;
   }
+  const turn = ++qrLogoTurn;
+  let logo;
   try {
-    qrState.logo = await qrLogoFrom(file);
+    logo = await qrLogoFrom(file);
   } catch (e) {
-    showToast('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ PNG หรือ JPG', 'error', 4200);
+    if (turn === qrLogoTurn) showToast('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ PNG หรือ JPG', 'error', 4200);
     return;
   }
+  if (turn !== qrLogoTurn) return;
+  qrState.logo = logo;
   qr$('logoThumb').src = qrState.logo;
   qr$('logoRow').dataset.on = '1';
   qr$('logoSizeField').hidden = false;
@@ -651,6 +664,7 @@ async function qrSetLogo(file) {
   qrRender();
 }
 function qrLogoClear() {
+  qrLogoTurn++;
   qrState.logo = null;
   qrLogoInput.value = '';
   qr$('logoThumb').removeAttribute('src');

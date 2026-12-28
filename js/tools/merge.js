@@ -325,13 +325,18 @@ mergeFileInput.addEventListener('change', (e) => {
 mergePreviewContainer.addEventListener('dragstart', (e) => {
   const card = e.target.closest('.file-card');
   if (!card) return;
-  if (e.target.closest('input,select,.page-section') || (e.target.closest('button') && !e.target.closest('.grip,.cover'))) {
+  if (
+    card.classList.contains('dragging') || // นิ้วกำลังลากที่ปุ่มจับอยู่แล้ว
+    e.target.closest('input,select,.page-section') ||
+    (e.target.closest('button') && !e.target.closest('.grip,.cover'))
+  ) {
     e.preventDefault();
     return;
   }
   mergeDragIndex = parseInt(card.dataset.fileIndex, 10);
   card.classList.add('dragging');
   e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', ''); // Safari ยกเลิกการลากที่ไม่มีข้อมูลแนบ
 });
 mergePreviewContainer.addEventListener('dragend', (e) => {
   const card = e.target.closest('.file-card');

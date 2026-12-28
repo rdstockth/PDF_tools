@@ -5789,10 +5789,13 @@ const createPageImage = () => {
 
   // ---------- งานที่หน้าหลักส่งมา ----------
   // A PDF viewer goes by the colour space written in the PDF and takes no notice of a profile or a "turn me" mark inside the JPEG. So those are
-  // left out before the browser reads it.
+  // left out before the browser reads it. The rest goes in as one piece: Firefox tells the kind of picture from the first piece alone, and the
+  // two bytes that a JPEG starts with are too few for it.
   function bare(b) {
-    const keep = [b.subarray(0, 2)];
-    let i = 2;
+    const out = new Uint8Array(b.length);
+    out.set(b.subarray(0, 2));
+    let i = 2,
+      at = 2;
     while (i + 4 <= b.length && b[i] === 0xff) {
       const m = b[i + 1];
       if (m === 0xff) {
@@ -5801,12 +5804,15 @@ const createPageImage = () => {
       }
       if (m === 0xda) break;
       const n = 2 + ((b[i + 2] << 8) | b[i + 3]);
-      if (!((m >= 0xe1 && m <= 0xed) || m === 0xef || m === 0xfe)) keep.push(b.subarray(i, i + n));
+      if (!((m >= 0xe1 && m <= 0xed) || m === 0xef || m === 0xfe)) {
+        out.set(b.subarray(i, i + n), at);
+        at += n;
+      }
       i += n;
     }
-    return i > 2 && i < b.length && b[i] === 0xff
-      ? new Blob([...keep, b.subarray(i)], { type: 'image/jpeg' })
-      : new Blob([b], { type: 'image/jpeg' });
+    if (i <= 2 || i >= b.length || b[i] !== 0xff) return new Blob([b], { type: 'image/jpeg' });
+    out.set(b.subarray(i), at);
+    return new Blob([out.subarray(0, at + b.length - i)], { type: 'image/jpeg' });
   }
   async function pixels(im) {
     // -> raw image

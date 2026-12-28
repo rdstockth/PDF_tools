@@ -12,6 +12,7 @@ function ocrRenderStrip() {
     b.className = 'ocr-chip';
     b.innerHTML = `<span>${k + 1}</span>`;
     b.title = ocrPageName(page);
+    b.toggleAttribute('data-i18n-ignore', !page.src.pdf); // ชื่อไฟล์รูปไม่ต้องแปล
     b.addEventListener('click', () => {
       ocrState.current = ocrState.pages.indexOf(page);
       ocrState.mark = null;
@@ -105,6 +106,7 @@ function ocrRowBoxes(page) {
   return page.result.rowBox;
 }
 // ---------- แก้ที่ข้อความหรือที่ตารางก็ได้ อีกฝั่งเปลี่ยนตาม ----------
+const ocrBare = (text) => text.replace(/\s+/g, '');
 function ocrCellSpans(cells, text) {
   let from = 0;
   return cells.map((c) => {
@@ -156,36 +158,80 @@ function ocrTextToTable(page, row, before, after) {
 function ocrTableToText(page, t, k, c, before) {
   if (t.of[k].length !== 1) return;
   const row = t.of[k][0],
-    text = page.result.now[row],
     cells = t.rows[k].slice(),
     after = cells[c];
   if (!after) t.gap = [k, c];
   cells[c] = before;
-  const spans = ocrCellSpans(cells, text),
-    end = Math.max(0, ...spans.slice(0, c).map((s) => (s ? s[1] : 0))),
-    span = before ? spans[c] : [end, end]; // ช่องที่ว่างอยู่ แทรกต่อจากช่องก่อนหน้า
-  if (!span) return;
-  const left = text.slice(0, span[0]),
-    right = text.slice(span[1]);
-  page.result.now[row] = before && after ? left + after + right : [left.trimEnd(), after, right.trimStart()].filter(Boolean).join(' ');
+  const put = (text) => {
+    const spans = ocrCellSpans(cells, text),
+      end = Math.max(0, ...spans.slice(0, c).map((s) => (s ? s[1] : 0))),
+      span = before ? spans[c] : [end, end]; // ช่องที่ว่างอยู่ แทรกต่อจากช่องก่อนหน้า
+    if (!span) return null;
+    const left = text.slice(0, span[0]),
+      right = text.slice(span[1]);
+    return before && after ? left + after + right : [left.replace(/ +$/, ''), after, right.replace(/^ +/, '')].filter(Boolean).join(' ');
+  };
+  const { now, fused } = page.result,
+    text = put(now[row]);
+  if (text == null) return;
   const div = document.createElement('div');
   div.innerHTML = ocrHtml(page);
-  const line = div.querySelector(`.ocr-row[data-row="${row}"]`);
-  if (!line) return;
-  line.textContent = page.result.now[row];
+  // แก้เฉพาะคำในช่องนั้น บรรทัดที่ผู้ใช้แบ่งไว้หรือพิมพ์เพิ่มข้างใต้ยังอยู่ บรรทัดที่ถูกรวมด้วย Backspace อยู่ในก้อนก่อนหน้า
+  const lines = [...div.querySelectorAll('.ocr-row[data-row]')],
+    rows = lines.map((d) => +d.dataset.row),
+    host = fused?.size ? Math.max(...rows.filter((r) => r <= row)) : row,
+    olds = now.slice(host, Math.min(now.length, ...rows.filter((r) => r > host)));
+  now[row] = text;
+  lines
+    .filter((d, i) => rows[i] === host)
+    .some((d) => {
+      const shown = d.textContent.replace(/\u00a0/g, ' '),
+        [from, to] = (fused?.has(host) ? ocrRowSpans(shown, olds)?.[row - host] : host === row && [0, shown.length]) || [],
+        part = from == null ? null : put(shown.slice(from, to));
+      if (part == null) return false;
+      d.textContent = shown.slice(0, from) + part + shown.slice(to);
+      return true;
+    });
   page.html = div.innerHTML;
   if (page === ocrState.shown) ocrEditor.innerHTML = page.html;
+}
+// บรรทัดในตารางที่ถูกรวมเป็นก้อนเดียวด้วย Backspace: ตำแหน่งในข้อความของแต่ละบรรทัดเดิม โดยมีบรรทัดที่เพิ่งแก้ได้หนึ่งบรรทัด
+// คืน undefined ถ้าบอกไม่ได้ว่าส่วนไหนเป็นของบรรทัดใด
+function ocrRowSpans(text, olds) {
+  const at = [...text.matchAll(/\S/g)].map((m) => m.index).concat(text.length), // ตำแหน่งจริงของตัวอักษรแต่ละตัว ไม่นับช่องว่าง
+    bare = ocrBare(text),
+    parts = olds.map(ocrBare),
+    cut = [0];
+  let a = 0,
+    b = (cut[parts.length] = bare.length),
+    i = 0,
+    j = parts.length - 1;
+  for (; j > i && bare.slice(a, b).endsWith(parts[j]); j--) b = cut[j] = b - parts[j].length;
+  for (; i < j && bare.slice(a, b).startsWith(parts[i]); i++) a = cut[i + 1] = a + parts[i].length;
+  return i === j ? parts.map((_, k) => [at[cut[k]], at[cut[k + 1]]]) : undefined;
 }
 function ocrSyncRows() {
   const page = ocrState.shown;
   if (!page || !page.result) return;
-  ocrEditor.querySelectorAll('.ocr-row[data-row]').forEach((d) => {
-    const row = +d.dataset.row,
-      text = d.textContent.replace(/\u00a0/g, ' ').replace(/\n+$/, ''),
-      old = page.result.now[row];
-    if (old == null || old === text || text.includes('\n')) return;
-    ocrTextToTable(page, row, old, text);
-    page.result.now[row] = text;
+  const { now, tables } = page.result,
+    fused = (page.result.fused = page.result.fused || new Set()),
+    divs = [...ocrEditor.querySelectorAll('.ocr-row[data-row]')],
+    rows = divs.map((d) => +d.dataset.row);
+  divs.forEach((d, i) => {
+    const row = rows[i],
+      next = rows[i + 1] ?? now.length,
+      olds = now.slice(row, next),
+      text = d.textContent.replace(/\u00a0/g, ' ').replace(/\n+$/, '');
+    if (!olds.length || rows[i - 1] === row) return; // บางเบราว์เซอร์กด Enter แล้วแยกเป็นสองก้อนที่มีเลขบรรทัดเดียวกัน
+    // บรรทัดถัดไปของตารางเพิ่งถูกรวมขึ้นมา ต้องแยกกันไว้ ไม่อย่างนั้นทั้งบรรทัดจะไปต่อท้ายช่องสุดท้าย
+    if (olds.length < 2) fused.delete(row);
+    else if (ocrBare(text) === ocrBare(olds.join('')) && tables.some((t) => row >= t.from && next - 1 <= t.to)) fused.add(row);
+    const parts = fused.has(row) ? ocrRowSpans(text, olds)?.map(([a, b]) => text.slice(a, b).trim()) : [text];
+    parts?.forEach((part, k) => {
+      if (part === olds[k] || part.includes('\n')) return; // แบ่งบรรทัดด้วย Enter ตารางยังเหมือนเดิม
+      ocrTextToTable(page, row + k, olds[k], part);
+      now[row + k] = part;
+    });
   });
 }
 function ocrKeep() {
@@ -461,26 +507,29 @@ ocr$('reviewBtn').addEventListener('click', () => {
 });
 
 // ---------- ข้อความที่แก้แล้ว ----------
-// คืน [{ row, text }] ตามลำดับ row เป็น null เมื่อเป็นบรรทัดที่ผู้ใช้เพิ่มเอง
+// คืน [{ row, of, text }] ตามลำดับ row เป็น null เมื่อเป็นบรรทัดที่ผู้ใช้เพิ่มหรือแบ่งเอง of คือบรรทัดเดิมที่แยกออกมา
 function ocrRows(page) {
   if (page === ocrState.shown) ocrKeep();
   const div = document.createElement('div'),
+    seen = new Set(),
     out = [];
   div.innerHTML = ocrHtml(page).replace(/<br\s*\/?>/gi, '\n');
   div.childNodes.forEach((node) => {
-    const row = node.nodeType === 1 && node.dataset.row != null ? +node.dataset.row : null;
+    const of = node.nodeType === 1 && node.dataset.row != null ? +node.dataset.row : null;
     node.textContent.split('\n').forEach((text, k) => {
       if (k && !text.trim()) return;
-      out.push({ row: k ? null : row, text: text.replace(/\u00a0/g, ' ').trimEnd() });
+      out.push({ row: k || seen.has(of) ? null : of, of, text: text.replace(/\u00a0/g, ' ').trimEnd() });
     });
+    seen.add(of);
   });
   return out;
 }
 function ocrAllText(headers) {
+  const title = (p) => (p.src.pdf && currentUiLanguage === 'en' ? i18nDynamic(ocrPageName(p)) : ocrPageName(p)); // ชื่อไฟล์รูปไม่ต้องแปล
   return ocrDone()
     .map(
       (p, i, a) =>
-        (headers && a.length > 1 ? `--- ${ocrPageName(p)} ---\n` : '') +
+        (headers && a.length > 1 ? `--- ${title(p)} ---\n` : '') +
         ocrRows(p)
           .map((r) => r.text)
           .join('\n'),
@@ -545,7 +594,7 @@ function ocrAllTables() {
   return ocrDone().flatMap((p, i) =>
     p.result.tables.map((t, k) => ({
       rows: t.rows,
-      name: (ocrDone().length > 1 ? `Page ${i + 1}` : 'Table') + (p.result.tables.length > 1 ? ` (${k + 1})` : ''),
+      name: (ocrDone().length > 1 ? `Page ${p.src.pdf ? p.num : i + 1}` : 'Table') + (p.result.tables.length > 1 ? ` (${k + 1})` : ''),
     })),
   );
 }

@@ -383,12 +383,13 @@ function scanMove(from, to) {
 enableTouchReorder(scanPreviewContainer, '.scan-card', 'index', scanMove);
 scanPreviewContainer.addEventListener('dragstart', (e) => {
   const c = e.target.closest('.scan-card');
-  if (!c || scanState.busy || e.target.closest('button')) {
+  if (!c || scanState.busy || c.classList.contains('dragging') || e.target.closest('button')) {
     e.preventDefault();
     return;
   }
   scanState.dragIndex = +c.dataset.index;
   c.classList.add('dragging');
+  e.dataTransfer.setData('text/plain', ''); // Safari ยกเลิกการลากที่ไม่มีข้อมูลแนบ
 });
 scanPreviewContainer.addEventListener('dragend', (e) => {
   e.target.closest('.scan-card')?.classList.remove('dragging');
