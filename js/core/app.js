@@ -333,7 +333,8 @@ function formatSize(bytes) {
   if (bytes === 0) return '0 KB';
   const k = 1024,
     sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  let i = Math.floor(Math.log(bytes) / Math.log(k));
+  if (+(bytes / Math.pow(k, i)).toFixed(1) >= k) i++; // ปัดแล้วครบหน่วยถัดไป ไม่ใช่ "1024 KB"
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 // edit: จะแก้ไขไฟล์ ไฟล์ที่ล็อกการแก้ไขจึงบอกตั้งแต่ตอนเปิด ไม่ใช่ตอนบันทึก

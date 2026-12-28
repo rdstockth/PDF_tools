@@ -148,12 +148,12 @@ function codeMeaning(text) {
         copy: f.P && [f.P, 'คัดลอกรหัสผ่าน'],
       };
   }
-  if ((m = /^tel:([\d+*#() .-]+)$/i.exec(text)))
+  if ((m = /^tel:([\d+*#() .,-]+)$/i.exec(text)))
     return {
       kind: 'โทรศัพท์',
       rows: [['หมายเลขโทรศัพท์', m[1]]],
       copy: [m[1], 'คัดลอก'],
-      link: ['tel:' + m[1].replace(/[^\d+*#]/g, ''), 'โทร'],
+      link: ['tel:' + m[1].replace(/[^\d+*#,]/g, '').replace(/#/g, '%23'), 'โทร'], // # ที่ไม่แปลง โทรศัพท์จะไม่ได้รับ
     };
   if ((m = /^mailto:([^?\s]+)(?:\?(.*))?$/i.exec(text))) {
     const q = new URLSearchParams(m[2] || ''),

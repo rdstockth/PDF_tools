@@ -35,8 +35,11 @@
     return href;
   }
   // ---- ตัวแสดงสำรอง ----
-  // บางเบราว์เซอร์ (เช่น Chrome บน Android) ไม่มีตัวอ่าน PDF ในตัว iframe จะว่างเปล่า จึงวาดหน้าด้วย pdf.js แทน
-  const hasPdfViewer = () => navigator.pdfViewerEnabled ?? !!navigator.mimeTypes?.['application/pdf'];
+  // บางเบราว์เซอร์ไม่มีตัวอ่าน PDF ในตัว iframe จะว่างเปล่า จึงวาดหน้าด้วย pdf.js แทน
+  // iPhone และ iPad บอกว่ามีตัวอ่าน แต่ใน iframe แสดงแค่หน้าแรก มือถือและแท็บเล็ตจึงใช้ตัวสำรองทั้งหมด (iPad แจ้งชื่อเครื่องเป็น Mac)
+  const handheld =
+    /Android|iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const hasPdfViewer = () => !handheld && (navigator.pdfViewerEnabled ?? !!navigator.mimeTypes?.['application/pdf']);
   let pagesDoc = null,
     pagesWatch = null;
   function clearPages() {
@@ -149,7 +152,13 @@
       current = { href, filename };
       frame.hidden = !hasPdfViewer();
       if (frame.hidden) await showPages(href, mine);
-      else frame.src = href + '#toolbar=1&navpanes=1&view=FitH';
+      else {
+        frame.src = href + '#toolbar=1&navpanes=1&view=FitH';
+        // เบราว์เซอร์ที่ใช้ WebKitGTK ไม่แจ้ง load เมื่อเปิด PDF ป้ายกำลังโหลดจะบังเอกสารอยู่ตลอด
+        setTimeout(() => {
+          if (mine === turn) loading.hidden = true;
+        }, 1200);
+      }
     } catch (err) {
       if (mine !== turn) return;
       closePreview();

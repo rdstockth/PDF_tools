@@ -67,7 +67,7 @@ const createOpenThaiOCR = () => {
     deskewAbove: 2.5,
     judge9: 0.95,
     decimalComma: true,
-    ori: { sample: 8, flipBelow: 0.8, flipMargin: 0.15 },
+    ori: { sample: 8, flipBelow: 0.95, flipMargin: 0.15, sure: 0.92, sureMargin: 0.05 },
     marks: { maxGap: 0.35, maxExt: 0.9, maxHeight: 0.9, margin: 0.0, pageShare: 0.25, pageMin: 3, keepBase: true },
     cols: { listRep: 0.6, listFacing: 0.0, listMaxW: 10.0, listEnum: 0.0 },
     dewarp: { skipCoverage: 0.9, maskThresh: 0.8, maxPixels: 8000000 },
@@ -3187,7 +3187,8 @@ const createOpenThaiOCR = () => {
     if (Math.max(ccw, cw) < 0.5 * sample.length) return 0; // ลายในรูปถ่ายที่บังเอิญเป็นแนวตั้ง ไม่ใช่ตัวหนังสือ
     return ccw > cw ? 1 : -1;
   }
-  // _upside_down: only for a page that reads badly; do its longest lines read better turned 180 degrees?
+  // _upside_down: only for a page that does not read well; do its longest lines read better turned 180 degrees?
+  // Digits and capitals still score 0.85 to 0.92 upside down, so a clear reading the other way up is enough by itself.
   async function upsideDown(page, boxes, rec, isCancelled) {
     const confs = rec.filter((r) => Array.from(r.text).length >= 2).map((r) => r.conf);
     if (confs.length < 3 || median(confs) >= CFG.ori.flipBelow) return false;
@@ -3202,7 +3203,8 @@ const createOpenThaiOCR = () => {
       idx.map((i) => recLine(page, boxes[i], 2)),
       isCancelled,
     );
-    return mean(flipped.map((r) => r.conf)) > up + CFG.ori.flipMargin;
+    const turned = mean(flipped.map((r) => r.conf));
+    return turned > up + CFG.ori.flipMargin || (turned >= CFG.ori.sure && turned > up + CFG.ori.sureMargin);
   }
 
   // ---------- dewarp (phone photos) ----------

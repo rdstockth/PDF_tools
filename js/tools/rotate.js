@@ -1,6 +1,6 @@
 // หมุนหน้า
 // ========== Rotate ==========
-const rotateState = { file: null, pdfDoc: null, pageCount: 0, rotations: [], selectedPages: [] };
+const rotateState = { file: null, pdfDoc: null, pageCount: 0, rotations: [], selectedPages: [], saving: null }; // saving = ไฟล์ที่กำลังบันทึก
 const rotateDropZone = document.getElementById('rotate-dropZone');
 const rotateFileInput = document.getElementById('rotate-fileInput');
 const rotatePreviewContainer = document.getElementById('rotate-previewContainer');
@@ -20,8 +20,10 @@ function rotateUpdateUI() {
   rotateControls.querySelector('[data-action=reset-rotations]').hidden = !rotateState.rotations.some(Boolean);
   const hasFile = rotateState.pdfDoc != null;
   markLoaded('rotate', hasFile);
-  const hasChanges = rotateState.rotations.some((r) => r && r % 360 !== 0);
-  rotateDownloadBtn.disabled = !hasFile || !hasChanges;
+  const hasChanges = rotateState.rotations.some((r) => r && r % 360 !== 0),
+    saving = hasFile && rotateState.saving === rotateState.file;
+  rotateDownloadBtn.disabled = !hasFile || !hasChanges || saving;
+  if (saving) return; // หมุนต่อได้ แต่คงข้อความว่ากำลังสร้างไฟล์ไว้
   if (!hasFile) rotateStatus.textContent = 'เลือกไฟล์ PDF 1 ไฟล์';
   else if (!hasChanges) rotateStatus.textContent = '';
   else {
@@ -110,16 +112,34 @@ async function rotateRenderPages() {
   await renderThumbsParallel(rotateState.pdfDoc, items, { scale: 0.3, getRotation: (i) => rotateState.rotations[i] || 0 });
 }
 
+// ป้ายองศาเปลี่ยนทันทีทุกหน้า ส่วนภาพย่อช่วยกันวาดทีละ 3 หน้า กดหมุนซ้ำระหว่างนั้นก็ไม่วาดหน้าเดิมซ้อนกัน
+const rotateStale = new Set();
+let rotatePainters = 0;
+function rotateRefreshPages(list) {
+  const items = document.querySelectorAll('#rotate-pages .page-item');
+  list.forEach((idx) => {
+    const angle = rotateState.rotations[idx] || 0,
+      label = items[idx]?.querySelector('.page-label');
+    if (label) label.textContent = `หน้า ${idx + 1}` + (angle ? ` · หมุน ${angle}°` : '');
+    rotateStale.add(idx);
+  });
+  while (rotatePainters < 3 && rotateStale.size) rotatePaintStale();
+}
+async function rotatePaintStale() {
+  rotatePainters++;
+  for (const idx of rotateStale) {
+    rotateStale.delete(idx);
+    await rotateRefreshPageThumbnail(idx);
+  }
+  rotatePainters--;
+}
 async function rotateRefreshPageThumbnail(idx) {
-  const pageNum = idx + 1;
   const pageItem = document.querySelector(`#rotate-pages .page-item[data-page-index="${idx}"]`);
   if (!pageItem) return;
-  const angle = rotateState.rotations[idx] || 0,
-    label = pageItem.querySelector('.page-label');
-  if (label) label.textContent = `หน้า ${pageNum}` + (angle ? ` · หมุน ${angle}°` : '');
-  const newCanvas = await renderPageThumbnail(rotateState.pdfDoc, pageNum, 0.3, angle);
+  const angle = rotateState.rotations[idx] || 0;
+  const newCanvas = await renderPageThumbnail(rotateState.pdfDoc, idx + 1, 0.3, angle);
   if (angle !== (rotateState.rotations[idx] || 0)) return;
-  if (newCanvas) putThumbnail(pageItem, newCanvas, label);
+  if (newCanvas) putThumbnail(pageItem, newCanvas, pageItem.querySelector('.page-label'));
 }
 
 rotateDropZone.addEventListener('dragover', (e) => {
@@ -145,13 +165,13 @@ rotatePreviewContainer.addEventListener('click', (e) => {
     const dir = rotateBtn.dataset.rotate === 'cw' ? 90 : -90;
     rotateState.rotations[idx] = (((rotateState.rotations[idx] + dir) % 360) + 360) % 360;
     rotateUpdateUI();
-    rotateRefreshPageThumbnail(idx);
+    rotateRefreshPages([idx]);
     return;
   }
   const item = e.target.closest('.page-item');
   if (item && !e.target.closest('input')) togglePageItem(item, item.parentElement, e.shiftKey);
 });
-rotateControls.addEventListener('click', async (e) => {
+rotateControls.addEventListener('click', (e) => {
   const action = e.target.closest('button[data-action]')?.dataset.action;
   if (!action || !rotateState.pdfDoc) return;
   if (action === 'deselect-all') rotateSelectPages(false);
@@ -170,7 +190,7 @@ rotateControls.addEventListener('click', async (e) => {
       changed.push(idx);
     });
     rotateUpdateUI();
-    for (const idx of changed) await rotateRefreshPageThumbnail(idx);
+    rotateRefreshPages(changed);
   }
 });
 
@@ -195,6 +215,7 @@ rotateClearBtn.addEventListener('click', async () => {
 });
 
 function rotateClear() {
+  rotateStale.clear();
   rotateState.file = null;
   pdfClose(rotateState.pdfDoc);
   rotateState.pdfDoc = null;
@@ -206,10 +227,11 @@ function rotateClear() {
 }
 
 rotateDownloadBtn.addEventListener('click', async () => {
-  if (!rotateState.file) return;
   const { file } = rotateState,
     turns = rotateState.rotations.slice();
-  rotateDownloadBtn.disabled = true;
+  if (!file || rotateState.saving === file) return;
+  rotateState.saving = file;
+  rotateUpdateUI();
   let rotateMessage = '';
   rotateStatus.textContent = 'กำลังสร้างไฟล์...';
   try {
@@ -239,8 +261,9 @@ rotateDownloadBtn.addEventListener('click', async () => {
     console.error(err);
     rotateMessage = '✕ เกิดข้อผิดพลาด: ' + err.message;
     showToast('หมุน PDF ไม่สำเร็จ', 'error');
-  } finally {
-    rotateUpdateUI();
-    if (rotateMessage) rotateStatus.textContent = rotateMessage;
   }
+  if (rotateState.saving === file) rotateState.saving = null;
+  if (rotateState.file !== file) return; // เปิดไฟล์อื่นไปแล้ว ไม่เขียนทับสถานะของไฟล์ใหม่
+  rotateUpdateUI();
+  if (rotateMessage) rotateStatus.textContent = rotateMessage;
 });
